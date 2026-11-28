@@ -220,7 +220,7 @@ async def draft_review(board: FilmPlan) -> list[dict[str, Any]]:
             "text": "Review the actual rendered draft below. Each row is one scene, sampled early, midway and late from left to right. "
             "The pictures must demonstrate the answer even with the sound off. Correct mismatches between motion and narration, "
             "wrong arithmetic, missing units, unsupported claims and repetition. Use illustrated wire endpoints for changes to connectivity; "
-            "moving a diagram node keeps its arrows attached. Check that the quoted page supports the claim. "
+            "moving a diagram node keeps its arrows attached. For geometric claims, check the actual coordinates: lines of sight must pass through the observed point, angles must be bounded by the rays they measure, and labels must be clear of those rays. Check that the quoted page supports the claim. "
             "Toy values must be identified. Keep a teaching example mathematically consistent across scenes. "
             "Use a short literal cue from each narration. Return the revised film JSON using the source keys."
             + (

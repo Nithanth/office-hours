@@ -117,6 +117,10 @@ def stage(
     equation: VGroup | None = None
     if any(beat.equation for beat in plate.beats):
         VGroup(*objects.values()).scale(0.78, about_point=np.zeros(3)).shift((0, 0.55, 0))
+    # Highlight the node itself; tinting its caption backdrop obscures the lettering.
+    highlights = {
+        o.id: objects[o.id][:2] if o.kind == "node" else objects[o.id] for o in plate.objects
+    }
     active = {o.id for o in plate.objects if o.visible}
 
     def visible() -> set[str]:
@@ -164,7 +168,7 @@ def stage(
                     else FadeIn(objects[obj.id])
                 )
         motions.extend(
-            Indicate(objects[k], color=GOLD, scale_factor=1.14)
+            Indicate(highlights[k], color=GOLD, scale_factor=1.14)
             for k in beat.highlight
             if k in following and k not in entered
         )
