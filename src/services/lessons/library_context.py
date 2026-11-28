@@ -13,6 +13,7 @@ from services.core.model_prefs import prefs_owner_id
 from services.lessons.planner import evidence
 from services.persistence.database import database_available, session_scope
 from services.persistence.repositories import (
+    get_report,
     get_saved_paper,
     get_topic,
     list_topic_papers,
@@ -33,6 +34,7 @@ class LibraryContext:
     papers: list[Paper]
     report: str = ""
     questions: tuple[str, ...] = ()
+    report_label: str = "Topic report"
 
     def revision(self) -> str:
         sources = [(paper.title, paper.url) for paper in self.papers]
@@ -41,18 +43,40 @@ class LibraryContext:
 
 
 async def resolve_context(
-    request: Request, paper_id: str, topic_id: str, *, include_questions: bool = False
+    request: Request,
+    paper_id: str,
+    topic_id: str,
+    report_id: str = "",
+    *,
+    include_questions: bool = False,
 ) -> LibraryContext | None:
-    if not (paper_id or topic_id):
+    if not (paper_id or topic_id or report_id):
         return None
-    if paper_id and topic_id:
-        raise HTTPException(422, "Choose one saved paper or one topic.")
+    if sum(bool(key) for key in (paper_id, topic_id, report_id)) > 1:
+        raise HTTPException(422, "Choose one saved paper, report, or topic.")
     if not database_available():
         raise HTTPException(503, "The library is unavailable.")
     owner = prefs_owner_id(request)
     if not owner:
         raise HTTPException(401, "Reload to start a session.")
     async for db in session_scope():
+        if report_id:
+            report_row = await get_report(db, user_id=owner, report_id=report_id)
+            if not report_row:
+                raise HTTPException(404, "Saved report not found.")
+            await db.refresh(report_row, ["papers"])
+            body = report_row.report_text or BeautifulSoup(
+                report_row.report_html or "", "html.parser"
+            ).get_text(" ", strip=True)
+            papers = [Paper(r.title, r.url or r.paper_id) for r in report_row.papers[:3]]
+            if not body.strip() and not papers:
+                raise HTTPException(422, "This report has no readable sources.")
+            return LibraryContext(
+                report_row.title or report_row.original_query,
+                papers,
+                body[:14000],
+                report_label="Saved report",
+            )
         if paper_id:
             saved = await get_saved_paper(db, owner_id=owner, paper_id=paper_id)
             if not saved:
@@ -94,8 +118,8 @@ async def library_evidence(
     refs: list[str] = []
     images: dict[str, str] = {}
     if context.report:
-        refs.append("Topic report")
-        content.append({"type": "text", "text": "Topic report\n" + context.report})
+        refs.append(context.report_label)
+        content.append({"type": "text", "text": context.report_label + "\n" + context.report})
     for i, paper in enumerate(context.papers, 1):
         parts: list[dict[str, Any]] = []
         labels: list[str] = []

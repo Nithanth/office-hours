@@ -42,9 +42,11 @@ cp .env.example .env
 
 Run `uv tool install pre-commit && pre-commit install` after cloning to get the ruff/black/mypy hooks (`pip install pre-commit` works too).
 
-### Saved-paper videos
+### Visual explainers
 
-Open **Library → Visual lesson**, optionally enter a question, and select **Make video**. **Plan scenes** lets you review the source and edit narration, animation cues, graphic headings, and bar chart values before rendering. The director reads the selected PDF pages and uses recent questions on that paper for guidance when the field is blank. It works out an answer from the source text, plans the animation using the pages and figures, and reviews rendered frames before recording the narration. The default brief targets roughly 90 seconds for one question. For mechanisms, the planner can draw a full-canvas illustration and time reveals, signal paths, and shape changes to phrases in the narration. A coordinate-field experiment links a moving probe to a brightness trace and its horizontal tangent. The director can check its narration against the computed values during review. The worker renders validated Manim scene descriptions and embeds English captions in the MP4.
+Choose **Visual lesson** on a saved paper or topic, or **Make explainer** on a saved report. Select **Make video**, or enter a question to guide the explanation. **Plan scenes** opens the editable storyboard before rendering. A PDF supplies up to three pages from the selected starting page. A saved report supplies its text excerpt and up to three linked papers. A topic supplies its latest report excerpt and up to three recently added papers. For a saved paper, recent questions can guide the lesson when the focus is blank.
+
+The director starts with a concrete example, builds a visual explanation, and aims for about 90 seconds. It can introduce a spoken equation over the illustration, then replace its terms as the example changes. It reviews draft frames before recording. The MP4 includes English captions and has a four-minute limit. If the recorded narration is too long, shorten the storyboard and render it again.
 
 The default director uses the Standard model on OpenRouter. For an operator-hosted vision model, set `LESSON_PLANNER_URL` to its OpenAI-compatible chat completions endpoint and `LESSON_PLANNER_MODEL` to its model ID. The endpoint must support image inputs and JSON schema responses. For ElevenLabs Brian narration, configure `ELEVENLABS_API_KEY` or point `ELEVENLABS_API_KEY_FILE` at a mounted secret. Without either setting the renderer uses the system voice.
 

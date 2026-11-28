@@ -119,7 +119,13 @@ class IllustratedObject(BaseModel):
         return self
 
 
+class Quotient(BaseModel):
+    numerator: Short
+    denominator: Short
+
+
 class VisualBeat(BaseModel):
+    equation: Annotated[list[Short | Quotient], Field(min_length=1, max_length=12)] | None = None
     model_config = ConfigDict(extra="forbid")
     cue: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=450)]
     show: ObjectIds = Field(default_factory=list)
@@ -148,7 +154,11 @@ class Illustration(Graphic):
             targets = set(beat.show + beat.hide + beat.flow + beat.highlight) | set(
                 beat.morph or ()
             )
-            if not targets or not targets <= objects.keys() or set(beat.show) & set(beat.hide):
+            if (
+                (not targets and not beat.equation)
+                or not targets <= objects.keys()
+                or set(beat.show) & set(beat.hide)
+            ):
                 raise ValueError("Every beat must change named objects with consistent visibility.")
             if any(objects[k].kind not in {"wire", "path"} for k in beat.flow):
                 raise ValueError("Flow needs a wire or path to travel along.")
@@ -220,4 +230,4 @@ class PlannedScene(ManimScene):
 
 
 class FilmPlan(BaseModel):
-    scenes: list[PlannedScene] = Field(min_length=1, max_length=4)
+    scenes: list[PlannedScene] = Field(min_length=1, max_length=6)

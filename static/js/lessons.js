@@ -70,7 +70,8 @@
             const actions = ['show','hide','flow','highlight','morph']
               .filter(action => beat[action]?.length)
               .map(action => action + ' ' + beat[action].join(', ')).join(' · ');
-            field(graphic, name+'beat-'+i, 'Voice cue · '+actions, beat.cue).maxLength = 450;
+            const formula = beat.equation?.map(term => typeof term === 'string' ? term : term.numerator+'/'+term.denominator).join(' ');
+            field(graphic, name+'beat-'+i, 'Voice cue · '+[actions, formula].filter(Boolean).join(' · '), beat.cue).maxLength = 450;
           });
         }
         if (panel.type === 'bars') {
@@ -220,7 +221,7 @@
     status.textContent = 'Rendering narration and animation…';
     while (true) {
       const job = await api('/api/lessons/'+id);
-      if (job.state === 'failed') throw Error('Render failed. Check the storyboard and retry.');
+      if (job.state === 'failed') throw Error(job.detail || 'Render failed. Check the storyboard and retry.');
       if (job.state === 'ready') {
         if (editor.hidden) {
           edit(job.board);
@@ -251,7 +252,7 @@
   async function renderBoard() {
     const board = read();
     const scope = new URLSearchParams();
-    for (const key of ['paper_id','topic_id']) {
+    for (const key of ['paper_id','topic_id','report_id']) {
       if (source.elements[key]) scope.set(key, source.elements[key].value);
     }
     const job = await api('/api/lessons/render?' + scope,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(board)});

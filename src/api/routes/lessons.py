@@ -38,32 +38,52 @@ def owner_dir(request: Request) -> Path:
     return ROOT / hashlib.sha256(owner.encode()).hexdigest()
 
 
-def scope_marker(paper_id: str, topic_id: str) -> str:
-    key = "paper:" + paper_id if paper_id else "topic:" + topic_id
+def scope_marker(paper_id: str, topic_id: str, report_id: str = "") -> str:
+    name, value = (
+        ("paper", paper_id)
+        if paper_id
+        else ("report", report_id)
+        if report_id
+        else ("topic", topic_id)
+    )
+    key = f"{name}:{value}"
     return hashlib.sha256(key.encode()).hexdigest() + ".scope"
 
 
 @router.get("/lessons", response_class=HTMLResponse)
 async def studio(
-    request: Request, topic: str = "", url: str = "", topic_id: str = "", paper_id: str = ""
+    request: Request,
+    topic: str = "",
+    url: str = "",
+    topic_id: str = "",
+    paper_id: str = "",
+    report_id: str = "",
 ) -> str:
-    ctx = await resolve_context(request, paper_id, topic_id)
+    ctx = await resolve_context(request, paper_id, topic_id, report_id)
     esc = html.escape
     previous = ""
     if ctx:
-        origin = "/topics/" + quote(topic_id, safe="") if topic_id else "/library"
-        back = f'<a href="{origin}">← {"Topic" if topic_id else "Saved papers"}</a>'
-        subject = esc(ctx.title) if topic_id else "Explain one idea from your saved paper."
-        source_heading = "Topic sources" if topic_id else "Saved paper"
-        entries = (["Current topic report"] if ctx.report else []) + [p.title for p in ctx.papers]
-        sources = (
-            "<ul>" + "".join(f"<li>{esc(e)}</li>" for e in entries) + "</ul>"
-            if entries
-            else "<p>This topic has no papers yet. Start with a topic overview.</p>"
-        )
+        if report_id:
+            scope_name, source_heading = "report_id", "Saved report"
+            back = f'<a href="/reports/{quote(report_id, safe="")}">← Report</a>'
+        elif topic_id:
+            scope_name, source_heading = "topic_id", "Topic sources"
+            back = f'<a href="/topics/{quote(topic_id, safe="")}">← Topic</a>'
+        else:
+            scope_name, source_heading = "paper_id", "Saved paper"
+            back = '<a href="/library">← Saved papers</a>'
+        subject = esc(ctx.title)
+        entries = ([ctx.report_label] if topic_id and ctx.report else []) + [
+            p.title for p in ctx.papers
+        ]
+        sources = ""
+        if entries:
+            sources = "<ul>" + "".join(f"<li>{esc(e)}</li>" for e in entries) + "</ul>"
+        elif topic_id:
+            sources = "<p>This topic has no papers yet. Start with a topic overview.</p>"
         fields = (
             sources
-            + f'<input type="hidden" name="{"topic_id" if topic_id else "paper_id"}" value="{esc(topic_id or paper_id, quote=True)}">'
+            + f'<input type="hidden" name="{scope_name}" value="{esc(report_id or topic_id or paper_id, quote=True)}">'
         )
         fields += f'<input type="hidden" name="revision" value="{ctx.revision()}">'
         if paper_id:
@@ -71,9 +91,10 @@ async def studio(
             fields += '<details><summary>Choose PDF pages</summary><label>Start at page<input type="number" min="1" max="5000" name="page" value="1"></label><p>The planner reads up to three pages from here.</p></details>'
         else:
             fields += '<label>Teaching focus (optional)<textarea name="focus" maxlength="300" placeholder="For example, explain the main result to a first-year student."></textarea></label>'
-            fields += '<p class="lesson-help">Uses the current report and up to three recently added papers when available.</p>'
+            if topic_id:
+                fields += '<p class="lesson-help">Uses the current report and up to three recently added papers when available.</p>'
         example = ""
-        markers = owner_dir(request).glob("*/" + scope_marker(paper_id, topic_id))
+        markers = owner_dir(request).glob("*/" + scope_marker(paper_id, topic_id, report_id))
         links = []
         for marker in markers:
             job = marker.parent
@@ -99,8 +120,6 @@ async def studio(
         source_fields=fields,
         plan_buttons=(
             '<button class="lesson-primary" value="film">Make video</button> <button value="review">Plan scenes</button>'
-            if paper_id
-            else '<button class="lesson-primary">Generate storyboard</button>'
         ),
         previous=previous,
         example=example,
@@ -124,6 +143,7 @@ async def generate(
     url: str = Form("", max_length=2000),
     paper_id: str = Form("", max_length=512),
     topic_id: str = Form("", max_length=64),
+    report_id: str = Form("", max_length=64),
     focus: str = Form("", max_length=300),
     revision: str = Form("", max_length=64),
     page: int = Form(1, ge=1, le=5000),
@@ -133,7 +153,11 @@ async def generate(
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Choose a PDF under 10 MiB.")
     ctx = await resolve_context(
-        request, paper_id, topic_id, include_questions=bool(paper_id and not focus.strip())
+        request,
+        paper_id,
+        topic_id,
+        report_id,
+        include_questions=bool(paper_id and not focus.strip()),
     )
     if ctx and revision and revision != ctx.revision():
         raise HTTPException(
@@ -163,8 +187,7 @@ async def generate(
             b"",
             page,
             library_material=material,
-            directed=bool(paper_id),
-            question=focus.strip() if paper_id else "",
+            question=focus.strip(),
         )
     return await plan(topic.strip(), url.strip(), data, page)
 
@@ -179,9 +202,9 @@ async def reap(proc: asyncio.subprocess.Process, job: Path, slot: TextIO) -> Non
 
 @router.post("/api/lessons/render", status_code=202)
 async def render(
-    request: Request, board: Board, paper_id: str = "", topic_id: str = ""
+    request: Request, board: Board, paper_id: str = "", topic_id: str = "", report_id: str = ""
 ) -> dict[str, str]:
-    ctx = await resolve_context(request, paper_id, topic_id)
+    ctx = await resolve_context(request, paper_id, topic_id, report_id)
     base = owner_dir(request)
     base.mkdir(parents=True, exist_ok=True)
     for old in ROOT.glob("*/*/board.json"):
@@ -202,7 +225,7 @@ async def render(
         job = base / str(uuid4())
         job.mkdir()
         if ctx:
-            (job / scope_marker(paper_id, topic_id)).touch()
+            (job / scope_marker(paper_id, topic_id, report_id)).touch()
         for scene in board.scenes:
             if isinstance(scene, ManimScene):
                 scene.remove_appended_cue()
@@ -240,7 +263,14 @@ async def status(request: Request, job_id: UUID) -> dict[str, str | Board]:
             "board": Board.model_validate_json((job / "board.json").read_text()),
         }
     if (job / "failed").exists() or time.time() - job.stat().st_mtime > 900:
-        return {"state": "failed"}
+        return (
+            {
+                "state": "failed",
+                "detail": "Shorten the narration to fit four minutes and render again.",
+            }
+            if (job / "too-long").exists()
+            else {"state": "failed"}
+        )
     return {"state": "rendering"}
 
 

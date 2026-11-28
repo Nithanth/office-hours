@@ -11,6 +11,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from services.lessons.direction import ManimScene
+from services.lessons.duration import LessonTooLong, check_duration, publish_movie
 from services.lessons.storyboard import Board, Scene
 
 INK, MUTED, ACCENT = "#f6f3e8", "#b3c1c7", "#ffa965"
@@ -109,6 +110,7 @@ def encode(board: Board, dest: Path) -> None:
         encode_film(directed, dest)
         return
     playlist = []
+    elapsed_frames = 0
     for i, scene in enumerate(board.scenes):
         assert isinstance(scene, Scene)
         # Only the controlled filename enters the FFmpeg filter expression.
@@ -131,6 +133,8 @@ def encode(board: Board, dest: Path) -> None:
         with wave.open(str(dest / "voice.wav")) as speech:
             duration = speech.getnframes() / speech.getframerate()
         count = math.ceil((duration + 0.7) * FPS)
+        elapsed_frames += count
+        check_duration(elapsed_frames / FPS)
         words = scene.narration.split()
         name = f"scene-{i}.mp4"
         args = [
@@ -195,12 +199,16 @@ def encode(board: Board, dest: Path) -> None:
         cwd=dest,
         check=True,
     )
-    (dest / "lesson.tmp.mp4").replace(dest / "lesson.mp4")
+    publish_movie(dest / "lesson.tmp.mp4", dest)
 
 
 def main(dest: Path) -> None:
     try:
         encode(Board.model_validate_json((dest / "board.json").read_text()), dest)
+    except LessonTooLong:
+        (dest / "too-long").touch()
+        (dest / "failed").touch()
+        raise
     except Exception:
         (dest / "failed").touch()
         raise
