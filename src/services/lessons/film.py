@@ -10,6 +10,7 @@ from manim import AnimationGroup, FadeIn, Line, Scene, VGroup, tempconfig
 from PIL import Image
 
 from services.lessons.direction import FilmPlan, Illustration, ManimScene, SampledField
+from services.lessons.duration import check_duration, publish_movie
 from services.lessons.field import animate_field
 from services.lessons.graphics import BACKGROUND, GRID, MINT, MUTED, compose, point, text
 from services.lessons.illustration import stage
@@ -86,6 +87,7 @@ def encode_film(sections: list[ManimScene], dest: Path) -> None:
             speech = record(section.narration, directory)
             frames = math.ceil((speech.duration + 0.45) * FPS)
             seconds = frames / FPS
+            check_duration(elapsed + seconds)
             with tempconfig(
                 {
                     "pixel_width": 1280,
@@ -173,7 +175,7 @@ def encode_film(sections: list[ManimScene], dest: Path) -> None:
             check=True,
             timeout=90,
         )
-        (work / "film.mp4").replace(dest / "lesson.mp4")
+        publish_movie(work / "film.mp4", dest)
 
 
 def draw_review_frames(directory: Path) -> None:

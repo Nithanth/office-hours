@@ -4,6 +4,8 @@ import textwrap
 
 import numpy as np
 from manim import (
+    DOWN,
+    RIGHT,
     Animation,
     AnimationGroup,
     Circle,
@@ -21,7 +23,7 @@ from manim import (
     VMobject,
 )
 
-from services.lessons.direction import IllustratedObject, Illustration
+from services.lessons.direction import IllustratedObject, Illustration, Quotient
 from services.lessons.graphics import BACKGROUND, BLUE, GOLD, MINT, MUTED, PAPER, text
 from services.lessons.speech import Speech
 
@@ -91,11 +93,34 @@ def cue_times(cues: list[str], speech: Speech, narration: str, seconds: float) -
     return times
 
 
+def equation_line(terms: list[str | Quotient]) -> VGroup:
+    glyphs = VGroup()
+    for term in terms:
+        if isinstance(term, str):
+            glyphs.add(text(term, 0, 0, 34, 6.0, GOLD, serif=True))
+        else:
+            top = text(term.numerator, 0, 0, 28, 5.0, GOLD, serif=True)
+            bottom = text(term.denominator, 0, 0, 28, 5.0, GOLD, serif=True)
+            width = max(top.width, bottom.width) + 0.15
+            rule = Line(color=GOLD).set_length(width)
+            glyphs.add(VGroup(top, rule, bottom).arrange(DOWN, buff=0.07))
+    glyphs.arrange(RIGHT, buff=0.14)
+    glyphs.scale(min(1.0, 11.8 / glyphs.width, 0.85 / glyphs.height))
+    return glyphs.move_to((0, -2.6, 0))
+
+
 def stage(
     scene: Scene, plate: Illustration, speech: Speech, narration: str, seconds: float
 ) -> None:
     nodes = {o.id: position(o.points[0]) for o in plate.objects if o.kind == "node"}
     objects = {o.id: glyph(o, nodes) for o in plate.objects}
+    equation: VGroup | None = None
+    if any(beat.equation for beat in plate.beats):
+        VGroup(*objects.values()).scale(0.78, about_point=np.zeros(3)).shift((0, 0.55, 0))
+    # Highlight the node itself; tinting its caption backdrop obscures the lettering.
+    highlights = {
+        o.id: objects[o.id][:2] if o.kind == "node" else objects[o.id] for o in plate.objects
+    }
     active = {o.id for o in plate.objects if o.visible}
 
     def visible() -> set[str]:
@@ -121,6 +146,14 @@ def stage(
         following = visible()
         entered, exited = following - on_stage, on_stage - following
         motions: list[Animation] = []
+        if beat.equation:
+            next_equation = equation_line(beat.equation)
+            motions.append(
+                ReplacementTransform(equation, next_equation)
+                if equation is not None
+                else FadeIn(next_equation)
+            )
+            equation = next_equation
         if beat.morph and beat.morph[0] in exited and beat.morph[1] in entered:
             old, new = beat.morph
             motions.append(ReplacementTransform(objects[old], objects[new]))
@@ -135,7 +168,7 @@ def stage(
                     else FadeIn(objects[obj.id])
                 )
         motions.extend(
-            Indicate(objects[k], color=GOLD, scale_factor=1.14)
+            Indicate(highlights[k], color=GOLD, scale_factor=1.14)
             for k in beat.highlight
             if k in following and k not in entered
         )

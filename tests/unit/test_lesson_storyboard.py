@@ -157,3 +157,33 @@ def test_field_trace_and_tangent_use_the_displayed_brightness_function() -> None
     assert field_value(plate, x, y, derivative=True) == pytest.approx(
         [np.pi, 0.0, -np.pi], abs=1e-12
     )
+
+
+def test_equation_only_beat_and_fraction_survive_editor_round_trip() -> None:
+    from services.lessons.direction import Illustration
+
+    data = {
+        "type": "illustration",
+        "heading": "A moving viewpoint",
+        "objects": [
+            {"id": "observer", "kind": "node", "points": [[0.2, 0.4]]},
+            {"id": "star", "kind": "node", "points": [[0.7, 0.9]]},
+        ],
+        "beats": [
+            {"cue": "watch the star", "highlight": ["star"]},
+            {
+                "cue": "the reciprocal",
+                "equation": ["d", "=", {"numerator": "1", "denominator": "p"}],
+            },
+        ],
+    }
+    plate = Illustration.model_validate(data)
+    assert Illustration.model_validate_json(plate.model_dump_json()) == plate
+
+
+def test_finished_lesson_duration_boundary() -> None:
+    from services.lessons.duration import LessonTooLong, check_duration
+
+    check_duration(240)
+    with pytest.raises(LessonTooLong):
+        check_duration(240.001)
