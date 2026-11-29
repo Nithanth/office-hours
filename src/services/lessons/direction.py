@@ -290,6 +290,18 @@ class PlannedScene(ManimScene):
     @model_validator(mode="after")
     def spoken_narration(self) -> Self:
         self.remove_appended_cue()
+        for panel in self.panels:
+            if isinstance(panel, Illustration):
+                for beat in panel.beats:
+                    for term in beat.equation or ():
+                        parts = (
+                            [term] if isinstance(term, str) else [term.numerator, term.denominator]
+                        )
+                        if any("\\" in part or "$" in part for part in parts):
+                            raise ValueError(
+                                "Use Unicode in equation terms, e.g. θ, π or d/dx. "
+                                "For stacked fractions use numerator and denominator fields."
+                            )
         return self
 
 

@@ -60,17 +60,27 @@ async def test_unlisted_page_numbers_fall_back_to_local_passage_ranking(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_field", ["source", "comparison"])
 async def test_teaching_brief_retries_an_unsupported_source(
     monkeypatch: pytest.MonkeyPatch,
+    invalid_field: str,
 ) -> None:
     import aiohttp
 
     sources = iter(["S19", "S2"])
 
     async def brief(*args):
+        key = next(sources)
         return json.dumps(
             {
-                "source": next(sources),
+                "source": key if invalid_field == "source" else "S2",
+                "comparison": {
+                    "source": key if invalid_field == "comparison" else "S2",
+                    "change": "Load the joint",
+                    "shared_conditions": "Same hinge",
+                    "observation": "Angle stops increasing",
+                    "scope": "This joint under the tested load",
+                },
                 "answer": "A joint locks.",
                 "distinguishing_detail": "Load changes the joint angle.",
                 "visual_test": "Follow the angle under load.",
@@ -81,6 +91,7 @@ async def test_teaching_brief_retries_an_unsupported_source(
     async with aiohttp.ClientSession() as session:
         result = await planner.teaching_brief(session, "", None, "model", [], {"S2": "PDF page 5"})
     assert result.source == "S2"
+    assert result.comparison and result.comparison.source == "S2"
 
 
 @pytest.mark.asyncio
