@@ -88,7 +88,7 @@ async def studio(
         fields += f'<input type="hidden" name="revision" value="{ctx.revision()}">'
         if paper_id:
             fields += '<label>What would you like the video to explain? (optional)<textarea name="focus" maxlength="300" placeholder="Ask about this paper, or leave it blank to use the paper and your recent questions."></textarea></label>'
-            fields += '<details><summary>Choose PDF pages</summary><label>Start at page<input type="number" min="1" max="5000" name="page" value="1"></label><p>The planner reads up to three pages from here.</p></details>'
+            fields += '<details><summary>Choose PDF pages</summary><label>Start at page<input type="number" min="1" max="5000" name="page" placeholder="Automatic"></label><p>Leave blank to find pages for your question. Enter a page to use it and the next two.</p></details>'
         else:
             fields += '<label>Teaching focus (optional)<textarea name="focus" maxlength="300" placeholder="For example, explain the main result to a first-year student."></textarea></label>'
             if topic_id:
@@ -146,7 +146,7 @@ async def generate(
     report_id: str = Form("", max_length=64),
     focus: str = Form("", max_length=300),
     revision: str = Form("", max_length=64),
-    page: int = Form(1, ge=1, le=5000),
+    page: int | None = Form(None, ge=1, le=5000),
     pdf: Annotated[UploadFile | None, File()] = None,
 ) -> PlanResult:
     data = await pdf.read(MAX_BYTES + 1) if pdf else b""
@@ -170,7 +170,9 @@ async def generate(
     if limit := await reserve_daily_quota(request, "lesson_plan"):
         raise HTTPException(429, limit)
     if ctx:
-        material = await library_evidence(ctx, page)
+        material = await library_evidence(
+            ctx, page, focus.strip() or " ".join(ctx.questions) or ctx.title
+        )
         question = f"Explain one idea from {ctx.title}."
         if focus.strip():
             question += (

@@ -44,7 +44,7 @@ Run `uv tool install pre-commit && pre-commit install` after cloning to get the 
 
 ### Visual explainers
 
-Choose **Visual lesson** on a saved paper or topic, or **Make explainer** on a saved report. Select **Make video**, or enter a question to guide the explanation. **Plan scenes** opens the editable storyboard before rendering. A PDF supplies up to three pages from the selected starting page. A saved report supplies its text excerpt and up to three linked papers. A topic supplies its latest report excerpt and up to three recently added papers. For a saved paper, recent questions can guide the lesson when the focus is blank.
+Choose **Visual lesson** on a saved paper or topic, or **Make explainer** on a saved report. Select **Make video**, or enter a question to guide the explanation. **Plan scenes** opens the editable storyboard before rendering. For PDFs, the planner searches an index of the first 96 pages and reads up to three relevant pages with their figures. Enter a starting page to select a consecutive window instead. It checks the draft against the cited detail that distinguishes the explanation. A saved report supplies its text excerpt and up to three linked papers. A topic supplies its latest report excerpt and up to three recently added papers. For a saved paper, recent questions can guide the lesson when the focus is blank.
 
 The director starts with a concrete example, builds a visual explanation, and aims for about 90 seconds. It can introduce a spoken equation over the illustration, then replace its terms as the example changes. It reviews draft frames before recording. The MP4 includes English captions and has a four-minute limit. If the recorded narration is too long, shorten the storyboard and render it again.
 

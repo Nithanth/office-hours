@@ -112,7 +112,7 @@ async def resolve_context(
 
 
 async def library_evidence(
-    context: LibraryContext, first: int
+    context: LibraryContext, first: int | None, question: str = ""
 ) -> tuple[list[dict[str, Any]], list[str], dict[str, str]]:
     content: list[dict[str, Any]] = []
     refs: list[str] = []
@@ -125,7 +125,7 @@ async def library_evidence(
         labels: list[str] = []
         if paper.url:
             with contextlib.suppress(HTTPException):
-                parts, labels = await evidence(paper.url, b"", first)
+                parts, labels = await evidence(paper.url, b"", first, question or paper.title)
         if not parts:
             continue
         prefix = f"{i}. {paper.title[:48]} · "
