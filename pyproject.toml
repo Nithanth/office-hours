@@ -51,6 +51,7 @@ dependencies = [
     "umap-learn>=0.5.12",
     "hdbscan>=0.8.44",
     "nh3>=0.2.17",
+    "quickjs-ng==0.18.0.2",
 ]
 
 [project.optional-dependencies]

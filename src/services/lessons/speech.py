@@ -18,8 +18,8 @@ class Speech:
     duration: float
     words: list[tuple[str, float, float]]
 
-    def cue_time(self, narration: str, cue: str) -> float:
-        offset = narration.casefold().find(cue.casefold()) if cue.strip() else -1
+    def cue_time(self, narration: str, cue: str, start: int = 0) -> float:
+        offset = narration.casefold().find(cue.casefold(), start) if cue.strip() else -1
         if offset >= 0:
             index = len(re.findall(r"\S+", narration[:offset]))
             if index < len(self.words):

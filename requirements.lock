@@ -566,6 +566,10 @@ pyyaml==6.0.3
     #   huggingface-hub
     #   transformers
     #   uvicorn
+quickjs-ng==0.18.0.2
+    # via
+    #   -c /tmp/c.txt
+    #   office-hours (pyproject.toml)
 readability-lxml==0.9
     # via
     #   -c /tmp/c.txt

@@ -94,14 +94,16 @@ def glyph(obj: IllustratedObject, nodes: dict[str, np.ndarray]) -> VMobject:
 
 def cue_times(cues: list[str], speech: Speech, narration: str, seconds: float) -> list[float]:
     times: list[float] = []
+    start = 0
     for i, cue in enumerate(cues):
-        offset = narration.casefold().find(cue.casefold())
+        offset = narration.casefold().find(cue.casefold(), start)
         if offset >= 0:
             t = (
-                speech.cue_time(narration, cue)
+                speech.cue_time(narration, cue, start)
                 if speech.words
                 else seconds * offset / max(len(narration), 1)
             )
+            start = offset + len(cue)
         else:
             t = seconds * (i + 0.5) / len(cues)
         gap = min(1.1, seconds / (len(cues) * 2))

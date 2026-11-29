@@ -5,12 +5,21 @@ import math
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
-from manim import AnimationGroup, FadeIn, Line, Scene, VGroup, tempconfig
+from manim import Animation, AnimationGroup, FadeIn, Line, Mobject, Scene, VGroup, tempconfig
 from PIL import Image
 
-from services.lessons.direction import FilmPlan, Illustration, ManimScene, PaperFigure, SampledField
+from services.lessons.canvas import animate_canvas
+from services.lessons.direction import (
+    CanvasScene,
+    FilmPlan,
+    Illustration,
+    ManimScene,
+    PaperFigure,
+    SampledField,
+)
 from services.lessons.duration import check_duration, publish_movie
 from services.lessons.field import animate_field
 from services.lessons.graphics import BACKGROUND, GRID, MINT, MUTED, compose, point, text
@@ -31,14 +40,36 @@ class PaperScene(Scene):
         self.seconds = seconds
         self.pages = pages
 
+    def get_moving_and_static_mobjects(
+        self, animations: Iterable[Animation]
+    ) -> tuple[list[Mobject], list[Mobject]]:
+        if isinstance(self.section.panels[0], CanvasScene):
+            # The program replaces the group's children every frame. Cairo must visit the
+            # current children, rather than also replaying a snapshot of its first frame.
+            roots = {id(a.mobject) for a in animations}
+            return (
+                [m for m in self.mobjects if id(m) in roots],
+                [m for m in self.mobjects if id(m) not in roots],
+            )
+        return super().get_moving_and_static_mobjects(animations)
+
     def construct(self) -> None:
         scene = self.section
-        if isinstance(scene.panels[0], (Illustration, SampledField, PaperFigure)):
+        if isinstance(scene.panels[0], (Illustration, SampledField, PaperFigure, CanvasScene)):
             panel = scene.panels[0]
             heading = text(panel.heading, 0, 3.24, 34, 12.5, serif=True)
             heading.shift(point(-6.25 - heading.get_left()[0], 0))
             self.add(heading, text(scene.source, 0, -3.58, 16, 12.5, MUTED))
-            if isinstance(panel, PaperFigure):
+            if isinstance(panel, CanvasScene):
+                animate_canvas(
+                    self,
+                    panel,
+                    self.pages.get(scene.source, ""),
+                    self.speech,
+                    scene.narration,
+                    self.seconds,
+                )
+            elif isinstance(panel, PaperFigure):
                 present_figure(
                     self,
                     panel,
@@ -216,7 +247,14 @@ def draw_review_frames(directory: Path) -> None:
             }
         ):
             draft = PaperScene(section, Speech(directory / "unused.wav", 2.5, []), 3.0, pages)
-            draft.render()
+            try:
+                draft.render()
+            except Exception as exc:
+                if isinstance(section.panels[0], CanvasScene):
+                    (directory / "canvas-error.txt").write_text(
+                        f"{section.title}: {str(exc)[:500]}"
+                    )
+                raise
             movie = draft.renderer.file_writer.movie_file_path
         for j, when in enumerate(("0.5", "1.5", "2.75")):
             frame = subprocess.check_output(
