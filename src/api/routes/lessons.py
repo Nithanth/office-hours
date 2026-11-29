@@ -112,7 +112,7 @@ async def studio(
         fields = Template(Path("src/pages/lesson_manual_fields.html").read_text()).substitute(
             topic=esc(topic[:500], quote=True), url=esc(url[:2000], quote=True)
         )
-        example = '<button type="button" id="lesson-example">Open example storyboard</button>'
+        example = '<button type="button" id="lesson-example">Try the rolling wheel</button>'
     body = Template(Path("src/pages/lesson_studio.html").read_text()).substitute(
         back=back,
         subject=subject,

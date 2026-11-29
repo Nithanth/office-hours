@@ -105,6 +105,7 @@ class IllustratedObject(BaseModel):
     points: list[Position] = Field(default_factory=list, max_length=64)
     between: tuple[ObjectId, ObjectId] | None = None
     visible: bool = True
+    smooth: bool = False
 
     @model_validator(mode="after")
     def geometry(self) -> Self:
@@ -124,6 +125,15 @@ class Quotient(BaseModel):
     denominator: Short
 
 
+class ObjectMove(BaseModel):
+    object: ObjectId
+    to: Position
+    # Optional control points define a cubic Bézier trajectory.
+    controls: tuple[Position, Position] | None = None
+    turns: Annotated[float, Field(ge=-4, le=4)] = 0
+    ink: Position | None = None
+
+
 class VisualBeat(BaseModel):
     equation: Annotated[list[Short | Quotient], Field(min_length=1, max_length=12)] | None = None
     model_config = ConfigDict(extra="forbid")
@@ -133,6 +143,8 @@ class VisualBeat(BaseModel):
     flow: ObjectIds = Field(default_factory=list)
     highlight: ObjectIds = Field(default_factory=list)
     morph: tuple[ObjectId, ObjectId] | None = None
+    move: list[ObjectMove] = Field(default_factory=list, max_length=12)
+    duration: Annotated[float, Field(ge=0.25, le=12)] | None = None
 
 
 class Illustration(Graphic):
@@ -150,12 +162,30 @@ class Illustration(Graphic):
         for obj in self.objects:
             if obj.between and not set(obj.between) <= nodes:
                 raise ValueError("Both wire endpoints must name nodes in this scene.")
+        visible_ids = {o.id for o in self.objects if o.visible}
         for beat in self.beats:
+            moved = {m.object for m in beat.move}
+            if (
+                len(moved) != len(beat.move)
+                or not moved <= visible_ids
+                or moved.intersection(
+                    beat.hide + beat.show + beat.highlight + list(beat.morph or ())
+                )
+                or any(objects[k].kind == "wire" for k in moved)
+            ):
+                raise ValueError(
+                    "Move each visible object once per beat, independently of highlighting, revealing or replacing it. Wires follow their endpoints."
+                )
+            visible_ids.difference_update(beat.hide)
+            visible_ids.update(beat.show)
+            if beat.morph:
+                visible_ids.discard(beat.morph[0])
+                visible_ids.add(beat.morph[1])
             targets = set(beat.show + beat.hide + beat.flow + beat.highlight) | set(
                 beat.morph or ()
             )
             if (
-                (not targets and not beat.equation)
+                (not targets and not beat.equation and not moved)
                 or not targets <= objects.keys()
                 or set(beat.show) & set(beat.hide)
             ):
@@ -192,10 +222,22 @@ class SampledField(Graphic):
 Bounds = tuple[Fraction, Fraction, Fraction, Fraction]
 
 
+class FigureTrace(BaseModel):
+    cue: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=450)]
+    points: list[Position] = Field(min_length=2, max_length=24)
+
+    @model_validator(mode="after")
+    def distinct_points(self) -> Self:
+        if len(set(self.points)) < 2:
+            raise ValueError("Trace a path between distinct positions on the cropped figure.")
+        return self
+
+
 class PaperFigure(Graphic):
     type: Literal["paper_figure"]
     crop: Bounds
     detail: Bounds | None = None
+    traces: list[FigureTrace] = Field(default_factory=list, max_length=6)
 
     @model_validator(mode="after")
     def valid_crops(self) -> Self:
@@ -204,6 +246,10 @@ class PaperFigure(Graphic):
                 raise ValueError("Figure bounds need positive width and height of at least 0.025.")
         if self.detail == (0, 0, 1, 1):
             self.detail = None
+        if self.traces and self.detail:
+            raise ValueError(
+                "Keep the figure stationary while tracing it. Use a separate scene for a zoom."
+            )
         return self
 
 

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from config import config
 from services.core.model_prefs import current_openrouter_api_key, resolve_model_id
-from services.lessons.direction import FilmPlan, PaperFigure, SampledField
+from services.lessons.direction import FilmPlan, Illustration, PaperFigure, SampledField
 from services.lessons.field_values import field_value
 from services.lessons.figure_images import detail_enlarges, review_crops
 from services.lessons.page_selection import page_index
@@ -193,6 +193,10 @@ top-left origin. It enlarges the indicated region at the scene's literal spoken 
 where to look and what visible evidence matters. For a detail, crop tightly in BOTH dimensions
 around the specific feature so that it visibly grows. Include the actual figure number when available.
 Inspect the page image and supplied image or vector-artwork bounds; include adjacent panels when comparing them.
+On a diagram, animate a change at its printed location with optional traces instead of detail:
+"traces":[{"cue":"exact spoken phrase","points":[[0.18,0.52],[0.26,0.41],[0.38,0.52]]}].
+Points are normalized to the CROPPED artwork, origin TOP LEFT. Trace a real arrow, contour or process;
+verify its direction, start and end against the actual page. Do not invent motion inside a still photograph.
 Prefer this over drawing boxes to represent images. For a source without a corresponding page
 image or a relevant figure, use an original explanation from the other panel types.
 A scene may contain exactly one illustration panel of this form:
@@ -215,6 +219,18 @@ visual change and optionally revise it on another cue; the illustration stays on
 2-32 objects. Beat actions: show/hide lists, highlight visible IDs,
 flow (ordered wire/path IDs, travelling light), morph:[visibleOldID,hiddenNewID]. Use literal
 phrases from the narration, in spoken order, separated across the whole scene.
+Give objects persistent identity across beats. A beat can send several visible objects along
+different trajectories simultaneously: "move":[{"object":"sample","to":[0.74,0.32],"controls":[[0.3,0.8],[0.58,0.8]]}].
+to and the two optional cubic control points are absolute illustration coordinates (y UP).
+For rotation, "turns" is signed revolutions during the move (positive counterclockwise).
+Optional "ink":[x,y] attaches a pen at that initial canvas point and draws its actual trajectory as
+the body moves. Use it to derive a curve, preserve a history or compare displacements. The scene spans
+12.4 units horizontally and 5.05 vertically before uniform layout scaling. For geometry, account
+for this aspect ratio. Optional beat "duration" (0.25 to 12 seconds) spans the demonstration up to
+the next cue. A moved object stays where it lands; attached wires follow. Introduce it before its move beat.
+Use "smooth":true on path or region objects for rounded source-specific outlines.
+Animate what CAUSES the result: move evidence, packets, material or probes, accumulate state,
+then show what the changed state permits. A final still or a camera zoom alone cannot show this.
 Each event should change what the viewer can infer. Do not substitute a row of labeled dots for a real illustration.
 Open with a concrete prediction or mechanism. End with an explicit answer and a relevant limitation.
 Choose an experiment that answers THIS question. Keep the same quantities and colors across related
@@ -354,6 +370,7 @@ class TeachingBrief(BaseModel):
     distinguishing_detail: str = Field(min_length=1)
     visual_test: str = Field(min_length=1)
     figure_source: str = Field(default="", max_length=90)
+    motion_required: bool = False
 
 
 EXPLAIN = """Solve the viewer's question first, before anyone designs the film. Write a short
@@ -370,7 +387,10 @@ Name the operation, observation or relationship that distinguishes this source f
 For a title-only topic, use the defining distinction of the concept. Describe a visible change that
 lets the learner tell the two apart. For architecture, follow an input through the distinctive
 operation to its output. Return a JSON object with source (one exact key from the index), answer,
-distinguishing_detail, visual_test, and figure_source. For figure_source, select the exact source key
+distinguishing_detail, visual_test, figure_source, and motion_required. Set motion_required true
+for a mechanism, causal sequence, transformation, or request for an animated explanation. Specify
+the starting state, which things move or change, and the observable consequence in visual_test.
+Use false when the viewer only wants to inspect a static result. For figure_source, select the exact source key
 of a supplied page image when the requested explanation calls for showing an original figure, photo
 or diagram visible there. Always select it if the learner explicitly asks to see the original.
 Use an empty string when no such figure applies. Keep the brief under 180 words. Source index: """
@@ -474,6 +494,26 @@ async def factual_issue(
     raise HTTPException(502, "The final source review could not finish. Please retry.")
 
 
+def demonstrates_motion(board: FilmPlan) -> bool:
+    for scene in board.scenes:
+        for panel in scene.panels:
+            if isinstance(panel, SampledField) or (isinstance(panel, PaperFigure) and panel.traces):
+                return True
+            if isinstance(panel, Illustration) and any(
+                b.move or b.morph or b.flow for b in panel.beats
+            ):
+                return True
+            if panel.type == "drawing" or (
+                panel.type == "diagram" and any(n.move_to for n in panel.nodes)
+            ):
+                return True
+            if (panel.type == "bars" and panel.after and panel.after != panel.values) or (
+                panel.type == "network" and panel.masked
+            ):
+                return True
+    return False
+
+
 async def plan(
     topic: str,
     url: str,
@@ -563,6 +603,10 @@ async def plan(
                     ):
                         raise ValueError(
                             f"Show the teaching brief's distinguishing detail in a scene citing {brief.source}."
+                        )
+                    if brief.motion_required and not demonstrates_motion(board):
+                        raise ValueError(
+                            "Show the mechanism changing on screen. Animate the transition on the cited diagram using traces, or add a worked illustration with an object moving along a route or morphing into a new state."
                         )
                     figure_pages = {}
                     for scene in board.scenes:

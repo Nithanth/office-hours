@@ -187,3 +187,29 @@ def test_finished_lesson_duration_boundary() -> None:
     check_duration(240)
     with pytest.raises(LessonTooLong):
         check_duration(240.001)
+
+
+def test_an_object_must_be_visible_before_it_travels() -> None:
+    from services.lessons.direction import Illustration
+
+    diagram = {
+        "type": "illustration",
+        "heading": "Follow a vote",
+        "objects": [
+            {"kind": "node", "id": "server", "points": [[0.2, 0.5]]},
+            {
+                "kind": "region",
+                "id": "ballot",
+                "points": [[0, 0], [0.1, 0], [0.1, 0.1]],
+                "visible": False,
+            },
+        ],
+        "beats": [
+            {"cue": "Move", "move": [{"object": "ballot", "to": [0.8, 0.5]}]},
+            {"cue": "Show", "show": ["ballot"]},
+        ],
+    }
+    with pytest.raises(ValueError, match="visible object"):
+        Illustration.model_validate(diagram)
+    diagram["beats"].reverse()
+    assert Illustration.model_validate(diagram).beats[1].move[0].object == "ballot"
