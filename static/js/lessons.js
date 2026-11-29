@@ -201,6 +201,7 @@
     try {
       const data = new FormData(source);
       if (!data.get('pdf')?.size) data.delete('pdf');
+      if (!data.get('page')) data.delete('page');
       const board = await api('/api/lessons/plan',{method:'POST',body:data});
       edit(board);
       output.querySelector('video').pause();
