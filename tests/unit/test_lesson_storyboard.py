@@ -193,7 +193,10 @@ def test_generated_equations_reject_literal_latex() -> None:
         ],
         "beats": [
             {"cue": "Now", "highlight": ["a"]},
-            {"cue": "take the ratio", "equation": [{"numerator": r"\Delta y", "denominator": "Δx"}]}
+            {
+                "cue": "take the ratio",
+                "equation": [{"numerator": r"\Delta y", "denominator": "Δx"}],
+            },
         ],
     }
     with pytest.raises(ValidationError, match="Use Unicode"):
