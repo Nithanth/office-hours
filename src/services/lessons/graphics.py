@@ -50,7 +50,6 @@ def text(
         font="DejaVu Serif" if serif else "DejaVu Sans",
         font_size=size,
         color=color,
-        disable_ligatures=True,
     )
     if obj.width > width:
         obj.scale_to_fit_width(width)
