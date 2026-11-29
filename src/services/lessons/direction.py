@@ -189,8 +189,26 @@ class SampledField(Graphic):
     sweeps: list[FieldSweep] = Field(min_length=2, max_length=5)
 
 
+Bounds = tuple[Fraction, Fraction, Fraction, Fraction]
+
+
+class PaperFigure(Graphic):
+    type: Literal["paper_figure"]
+    crop: Bounds
+    detail: Bounds | None = None
+
+    @model_validator(mode="after")
+    def valid_crops(self) -> Self:
+        for box in (self.crop, self.detail):
+            if box and (box[2] - box[0] < 0.025 or box[3] - box[1] < 0.025):
+                raise ValueError("Figure bounds need positive width and height of at least 0.025.")
+        if self.detail == (0, 0, 1, 1):
+            self.detail = None
+        return self
+
+
 Panel = Annotated[
-    Bars | Network | Lines | Diagram | Drawing | Illustration | SampledField,
+    Bars | Network | Lines | Diagram | Drawing | Illustration | SampledField | PaperFigure,
     Field(discriminator="type"),
 ]
 
@@ -206,7 +224,7 @@ class ManimScene(BaseModel):
     @model_validator(mode="after")
     def full_canvas(self) -> Self:
         if len(self.panels) > 1 and any(
-            isinstance(p, (Illustration, SampledField)) for p in self.panels
+            isinstance(p, (Illustration, SampledField, PaperFigure)) for p in self.panels
         ):
             raise ValueError("An illustration occupies the full scene. Use one panel.")
         return self

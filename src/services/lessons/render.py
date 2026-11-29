@@ -107,7 +107,7 @@ def encode(board: Board, dest: Path) -> None:
     if directed:
         from services.lessons.film import encode_film
 
-        encode_film(directed, dest)
+        encode_film(directed, dest, board.source_pages)
         return
     playlist = []
     elapsed_frames = 0

@@ -33,3 +33,5 @@
   .container:has(.lesson-studio) {box-sizing:border-box;width:100%;padding:1rem}
   .lesson-studio {margin:1rem 0 2rem;padding:0}
 }
+
+.lesson-figure-preview { display: block; max-width: 100%; height: auto; margin: 0.75rem auto; }

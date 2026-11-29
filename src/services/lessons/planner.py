@@ -18,8 +18,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 from config import config
 from services.core.model_prefs import current_openrouter_api_key, resolve_model_id
-from services.lessons.direction import FilmPlan, SampledField
+from services.lessons.direction import FilmPlan, PaperFigure, SampledField
 from services.lessons.field_values import field_value
+from services.lessons.figure_images import detail_enlarges, review_crops
 from services.lessons.page_selection import page_index
 from services.lessons.storyboard import Board
 from utils.safe_fetch import read_capped, safe_get, safe_session
@@ -28,7 +29,26 @@ MAX_BYTES = 10 * 1024 * 1024
 
 
 class PlanResult(Board):
-    source_pages: dict[str, str]
+    source_pages: dict[str, str] = Field(max_length=9)
+
+
+def figure_landmarks(page: fitz.Page) -> str:
+    # Position information is preserved even when a PDF has outlined all diagram text.
+    rects = [fitz.Rect(image["bbox"]) for image in page.get_image_info()[:64]]
+    kind = "Embedded image"
+    if not rects:
+        paths = page.get_drawings()
+        if 0 < len(paths) <= 500:
+            rects = page.cluster_drawings(drawings=paths)[:64]
+            kind = "Vector artwork"
+    if not rects:
+        return ""
+    sizes = (page.rect.width, page.rect.height) * 2
+    boxes = [
+        [round(v / size, 3) for v, size in zip(rect * page.rotation_matrix, sizes, strict=True)]
+        for rect in rects
+    ]
+    return f"\n{kind} bounds [left,top,right,bottom]: " + json.dumps(boxes)
 
 
 def pages(data: bytes, selected: list[int]) -> tuple[list[dict[str, Any]], list[str]]:
@@ -43,12 +63,13 @@ def pages(data: bytes, selected: list[int]) -> tuple[list[dict[str, Any]], list[
             page = doc[number - 1]
             ref = f"PDF page {number}"
             refs.append(ref)
-            scale = min(2, 1100 / max(page.rect.width, page.rect.height, 1))
+            scale = min(3, 1800 / max(page.rect.width, page.rect.height, 1))
             pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB)
             encoded = base64.b64encode(pix.tobytes("jpeg")).decode()
+            landmarks = figure_landmarks(page)
             content.extend(
                 [
-                    {"type": "text", "text": ref + "\n" + page.get_text()[:4500]},
+                    {"type": "text", "text": ref + "\n" + page.get_text()[:4500] + landmarks},
                     {
                         "type": "image_url",
                         "image_url": {"url": "data:image/jpeg;base64," + encoded},
@@ -163,7 +184,18 @@ passages, or a figure reconstructed from sourced observations may teach better t
 For a qualitative argument use the author's evidence and acknowledge uncertainty; a quantitative
 experiment is optional. Keep a stable layout across related scenes, and use motion to direct the eye.
 Keep diagram labels to one to four words; speak explanations in the narration. Use generous spacing, a focal object and purposeful motion throughout the narration.
-A scene may contain exactly one panel of this form:
+When the cited PDF page contains a photograph, reconstruction, scientific plot or architecture
+diagram that directly answers the question, show the original artwork using a full-canvas paper_figure:
+{"type":"paper_figure","heading":"Figure 1 · Image reconstruction","crop":[0.12,0.15,0.84,0.42],"detail":[0.50,0.05,0.98,0.94]}
+crop is [left,top,right,bottom] in normalized PAGE coordinates, origin TOP LEFT. Fit the figure
+and its essential panel labels tightly. detail is optional, relative to that crop, with the same
+top-left origin. It enlarges the indicated region at the scene's literal spoken cue. Tell viewers
+where to look and what visible evidence matters. For a detail, crop tightly in BOTH dimensions
+around the specific feature so that it visibly grows. Include the actual figure number when available.
+Inspect the page image and supplied image or vector-artwork bounds; include adjacent panels when comparing them.
+Prefer this over drawing boxes to represent images. For a source without a corresponding page
+image or a relevant figure, use an original explanation from the other panel types.
+A scene may contain exactly one illustration panel of this form:
 {"type":"illustration","heading":"A short visual question","objects":[
 {"id":"a","kind":"node","points":[[0.15,0.6]],"label":"input","color":"mint"},
 {"id":"b","kind":"node","points":[[0.8,0.6]],"label":"output","color":"blue"},
@@ -227,11 +259,12 @@ Source index: """
 _draft_slots = asyncio.Semaphore(2)
 
 
-async def draft_review(board: FilmPlan) -> list[dict[str, Any]]:
+async def draft_review(board: FilmPlan, figure_pages: dict[str, str]) -> list[dict[str, Any]]:
     async with _draft_slots:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / "plan.json").write_text(board.model_dump_json())
+            (directory / "pages.json").write_text(json.dumps(figure_pages))
             proc = await asyncio.create_subprocess_exec(
                 sys.executable,
                 "-m",
@@ -320,6 +353,7 @@ class TeachingBrief(BaseModel):
     answer: str = Field(min_length=1)
     distinguishing_detail: str = Field(min_length=1)
     visual_test: str = Field(min_length=1)
+    figure_source: str = Field(default="", max_length=90)
 
 
 EXPLAIN = """Solve the viewer's question first, before anyone designs the film. Write a short
@@ -336,7 +370,10 @@ Name the operation, observation or relationship that distinguishes this source f
 For a title-only topic, use the defining distinction of the concept. Describe a visible change that
 lets the learner tell the two apart. For architecture, follow an input through the distinctive
 operation to its output. Return a JSON object with source (one exact key from the index), answer,
-distinguishing_detail, and visual_test. Keep the brief under 180 words. Source index: """
+distinguishing_detail, visual_test, and figure_source. For figure_source, select the exact source key
+of a supplied page image when the requested explanation calls for showing an original figure, photo
+or diagram visible there. Always select it if the learner explicitly asks to see the original.
+Use an empty string when no such figure applies. Keep the brief under 180 words. Source index: """
 
 
 async def teaching_brief(
@@ -366,7 +403,9 @@ async def teaching_brief(
         )
         try:
             brief = TeachingBrief.model_validate_json(raw)
-            if brief.source not in citations:
+            if brief.source not in citations or (
+                brief.figure_source and brief.figure_source not in citations
+            ):
                 raise ValueError("Unknown teaching brief source")
             return brief
         except ValueError:
@@ -376,7 +415,7 @@ async def teaching_brief(
             messages.append(
                 {
                     "role": "user",
-                    "content": "Return the four required string fields and use one of the exact source keys: "
+                    "content": "Return the teaching brief fields and use one of the exact source keys: "
                     + json.dumps(list(citations)),
                 }
             )
@@ -491,12 +530,15 @@ async def plan(
                 session, endpoint, provider_key, model, content, citation_keys
             )
             anchor = citation_keys[brief.source]
+            required_figure_page = citation_keys.get(brief.figure_source)
+            if required_figure_page not in source_pages:
+                required_figure_page = None
             answer = brief.model_dump_json()
             content.append(
                 {
                     "type": "text",
                     "text": "Use this sourced teaching brief to design the demonstration. At least one scene must "
-                    "cite its source and visibly demonstrate its distinguishing detail. Preserve units and intermediate states.\n"
+                    "cite its source and visibly demonstrate its distinguishing detail. When figure_source is set, show a paper_figure from that exact page. Honor a request for the whole diagram by omitting detail. Preserve units and intermediate states.\n"
                     + answer,
                 }
             )
@@ -522,6 +564,29 @@ async def plan(
                         raise ValueError(
                             f"Show the teaching brief's distinguishing detail in a scene citing {brief.source}."
                         )
+                    figure_pages = {}
+                    for scene in board.scenes:
+                        if isinstance(scene.panels[0], PaperFigure):
+                            page_label = citation_keys.get(scene.source, scene.source)
+                            if page_label not in source_pages:
+                                raise ValueError(
+                                    "Use paper_figure only for a cited PDF page with a supplied image."
+                                )
+                            figure_pages[scene.source] = source_pages[page_label]
+                            panel = scene.panels[0]
+                            if not detail_enlarges(figure_pages[scene.source], panel):
+                                if not corrections:
+                                    raise ValueError(
+                                        "The detail would appear at the same size. Choose a tighter detail in both axes around the narrated feature, or omit detail."
+                                    )
+                                panel.detail = None
+                    if required_figure_page and not any(
+                        citation_keys.get(label, label) == required_figure_page
+                        for label in figure_pages
+                    ):
+                        raise ValueError(
+                            f"Show the actual artwork with a paper_figure panel citing {brief.figure_source}. Keep its labels in the crop. Omit detail when the viewer requests the entire figure."
+                        )
                     if not reviewed:
                         payload["messages"].extend(
                             [
@@ -529,7 +594,7 @@ async def plan(
                                 {
                                     "role": "user",
                                     "content": [
-                                        *await draft_review(board),
+                                        *await draft_review(board, figure_pages),
                                         {
                                             "type": "text",
                                             "text": "Reconcile every scene with the answer key, "
@@ -543,8 +608,22 @@ async def plan(
                         reviewed = True
                         corrections = 0
                         continue
+                    final_evidence = list(content)
+                    for scene in board.scenes:
+                        panel = scene.panels[0]
+                        if isinstance(panel, PaperFigure):
+                            final_evidence.append(
+                                {
+                                    "type": "text",
+                                    "text": f"Actual crop for {scene.title} ({scene.source}), followed by its enlarged detail if present. Verify the visible panels, labels, comparison and crop against the narration.",
+                                }
+                            )
+                            for url in review_crops(figure_pages[scene.source], panel):
+                                final_evidence.append(
+                                    {"type": "image_url", "image_url": {"url": url}}
+                                )
                     issue_to_fix = await factual_issue(
-                        session, endpoint, provider_key, model, content, citation_keys, board
+                        session, endpoint, provider_key, model, final_evidence, citation_keys, board
                     )
                     if issue_to_fix:
                         if factual_revisions >= 2:
@@ -562,6 +641,7 @@ async def plan(
                                 },
                             ]
                         )
+                        corrections = 0
                         factual_revisions += 1
                         continue
                     for scene in board.scenes:

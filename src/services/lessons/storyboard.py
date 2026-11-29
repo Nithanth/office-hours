@@ -4,7 +4,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from services.lessons.direction import ManimScene
+from services.lessons.direction import ManimScene, PaperFigure
+from services.lessons.figure_images import read_page
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
 
@@ -47,6 +48,21 @@ class Scene(BaseModel):
 class Board(BaseModel):
     scenes: list[Scene | ManimScene] = Field(min_length=1, max_length=6)
     question: str = Field(default="", max_length=300)
+
+    source_pages: dict[str, str] = Field(default_factory=dict, max_length=9)
+
+    @model_validator(mode="after")
+    def available_figures(self) -> Self:
+        for scene in self.scenes:
+            if (
+                isinstance(scene, ManimScene)
+                and isinstance(scene.panels[0], PaperFigure)
+                and scene.source not in self.source_pages
+            ):
+                raise ValueError("A paper figure needs its cited page image.")
+        for data in self.source_pages.values():
+            read_page(data).close()
+        return self
 
     @model_validator(mode="after")
     def same_renderer(self) -> Self:

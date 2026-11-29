@@ -9,6 +9,7 @@
   const output = document.querySelector('#lesson-output');
   const empty = document.querySelector('#lesson-empty');
   let lessonQuestion = "";
+  let pageImages = {};
   const drawings = new WeakMap();
   const example = [
     {title:'What can one coordinate preserve?', kind:'prediction', labels:['Choose a direction','Maximize the spread'], values:[], source:'Illustrative PCA example', narration:'Imagine a ruler through a stretched cloud of points. Which direction would you choose to keep the projected points spread apart?'},
@@ -30,7 +31,36 @@
     return input;
   }
 
+  function previewFigure(parent, panel, page, sourceLabel) {
+    if (!page) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'lesson-figure-preview';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', panel.heading + ' from ' + sourceLabel);
+    const image = new Image();
+    image.onload = () => {
+      const [left, top, right, bottom] = panel.crop;
+      const width = image.width * (right - left);
+      const height = image.height * (bottom - top);
+      const scale = Math.min(1, 900 / width, 420 / height);
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, image.width * left, image.height * top, width, height, 0, 0, canvas.width, canvas.height);
+      if (panel.detail) {
+        const [x, y, x2, y2] = panel.detail;
+        ctx.strokeStyle = '#168b71';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x * canvas.width, y * canvas.height, (x2 - x) * canvas.width, (y2 - y) * canvas.height);
+      }
+    };
+    image.src = page;
+    parent.append(canvas);
+  }
+
   function edit(board) {
+    pageImages = board.source_pages || {};
+
     lessonQuestion = board.question || "";
     empty.hidden = true;
     editor.hidden = false;
@@ -56,6 +86,7 @@
         const title = document.createElement('summary');
         title.textContent = panel.heading;
         graphic.append(title);
+        if (panel.type === 'paper_figure') previewFigure(graphic, panel, sourcePages?.[scene.source], scene.source);
         const name = 'panel-' + index + '-';
         const heading = field(graphic, name+'heading', 'Graphic heading', panel.heading);
         heading.maxLength = panel.type === 'illustration' ? 80 : 42;
@@ -103,6 +134,7 @@
     field(card,'narration','Narration',scene.narration,'textarea').maxLength = 450;
     const reference = field(card,'source','Source reference',scene.source);
     reference.maxLength = 90;
+    reference.readOnly = Boolean(scene.panels?.some(panel => panel.type === 'paper_figure'));
     const figure = document.createElement('details');
     const toggleFigure = document.createElement('summary');
     toggleFigure.textContent = 'Check source page';
@@ -146,10 +178,14 @@
   }, true);
 
   function read() {
-    return {question:lessonQuestion, scenes: Array.from(scenes.children, card => {
+    const figurePages = {};
+    return {question:lessonQuestion, source_pages:figurePages, scenes: Array.from(scenes.children, card => {
       const get = name => card.querySelector('[name="'+name+'"]').value.trim();
       const directed = drawings.get(card);
       if (directed) {
+        if (directed.panels.some(panel => panel.type === 'paper_figure')) {
+          figurePages[directed.source] = pageImages[directed.source];
+        }
         const panels = directed.panels.map((panel, index) => {
           const name = 'panel-' + index + '-';
           const updated = {...panel, heading:get(name+'heading')};
