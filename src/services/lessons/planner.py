@@ -353,6 +353,7 @@ class TeachingBrief(BaseModel):
     answer: str = Field(min_length=1)
     distinguishing_detail: str = Field(min_length=1)
     visual_test: str = Field(min_length=1)
+    figure_source: str = Field(default="", max_length=90)
 
 
 EXPLAIN = """Solve the viewer's question first, before anyone designs the film. Write a short
@@ -369,7 +370,10 @@ Name the operation, observation or relationship that distinguishes this source f
 For a title-only topic, use the defining distinction of the concept. Describe a visible change that
 lets the learner tell the two apart. For architecture, follow an input through the distinctive
 operation to its output. Return a JSON object with source (one exact key from the index), answer,
-distinguishing_detail, and visual_test. Keep the brief under 180 words. Source index: """
+distinguishing_detail, visual_test, and figure_source. For figure_source, select the exact source key
+of a supplied page image when the requested explanation calls for showing an original figure, photo
+or diagram visible there. Always select it if the learner explicitly asks to see the original.
+Use an empty string when no such figure applies. Keep the brief under 180 words. Source index: """
 
 
 async def teaching_brief(
@@ -399,7 +403,9 @@ async def teaching_brief(
         )
         try:
             brief = TeachingBrief.model_validate_json(raw)
-            if brief.source not in citations:
+            if brief.source not in citations or (
+                brief.figure_source and brief.figure_source not in citations
+            ):
                 raise ValueError("Unknown teaching brief source")
             return brief
         except ValueError:
@@ -409,7 +415,7 @@ async def teaching_brief(
             messages.append(
                 {
                     "role": "user",
-                    "content": "Return the four required string fields and use one of the exact source keys: "
+                    "content": "Return the teaching brief fields and use one of the exact source keys: "
                     + json.dumps(list(citations)),
                 }
             )
@@ -524,12 +530,15 @@ async def plan(
                 session, endpoint, provider_key, model, content, citation_keys
             )
             anchor = citation_keys[brief.source]
+            required_figure_page = citation_keys.get(brief.figure_source)
+            if required_figure_page not in source_pages:
+                required_figure_page = None
             answer = brief.model_dump_json()
             content.append(
                 {
                     "type": "text",
                     "text": "Use this sourced teaching brief to design the demonstration. At least one scene must "
-                    "cite its source and visibly demonstrate its distinguishing detail. Preserve units and intermediate states.\n"
+                    "cite its source and visibly demonstrate its distinguishing detail. When figure_source is set, show a paper_figure from that exact page. Honor a request for the whole diagram by omitting detail. Preserve units and intermediate states.\n"
                     + answer,
                 }
             )
@@ -571,6 +580,13 @@ async def plan(
                                         "The detail would appear at the same size. Choose a tighter detail in both axes around the narrated feature, or omit detail."
                                     )
                                 panel.detail = None
+                    if required_figure_page and not any(
+                        citation_keys.get(label, label) == required_figure_page
+                        for label in figure_pages
+                    ):
+                        raise ValueError(
+                            f"Show the actual artwork with a paper_figure panel citing {brief.figure_source}. Keep its labels in the crop. Omit detail when the viewer requests the entire figure."
+                        )
                     if not reviewed:
                         payload["messages"].extend(
                             [
