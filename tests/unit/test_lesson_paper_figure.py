@@ -70,3 +70,56 @@ def test_full_page_detail_keeps_the_overview():
         detail=(0, 0, 1, 1),
     )
     assert panel.detail is None
+
+
+@pytest.mark.asyncio
+async def test_director_must_keep_the_source_figure_selected_by_the_brief(monkeypatch):
+    import json
+
+    from services.lessons import planner
+
+    buf = BytesIO()
+    Image.new("RGB", (200, 200), "white").save(buf, "JPEG")
+    data = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    source = "Paper · PDF page 4"
+    scene = {**figure_board()["scenes"][0], "source": "S1"}
+    wrong = {
+        **scene,
+        "panels": [{"type": "bars", "heading": "A count", "labels": ["A"], "values": [1]}],
+    }
+    replies = iter(
+        [
+            {
+                "source": "S1",
+                "figure_source": "S1",
+                "answer": "Two bands",
+                "distinguishing_detail": "Lower band is blue",
+                "visual_test": "Compare the two bands.",
+            },
+            {"scenes": [wrong]},
+            {"scenes": [scene]},
+            {"scenes": [scene]},
+            {"checks": ["The lower band matches."], "issue": ""},
+        ]
+    )
+    corrections = []
+
+    async def complete(session, endpoint, key, payload):
+        last = payload["messages"][-1]["content"]
+        if isinstance(last, str):
+            corrections.append(last)
+        return json.dumps(next(replies))
+
+    async def draft(board, pages):
+        assert pages == {"S1": data}
+        return []
+
+    monkeypatch.setattr(planner.config, "LESSON_PLANNER_URL", "http://local-model")
+    monkeypatch.setattr(planner, "completion", complete)
+    monkeypatch.setattr(planner, "draft_review", draft)
+    result = await planner.plan(
+        "Show the original figure", "", b"", None, library_material=([], [source], {source: data})
+    )
+    assert any("Show the actual artwork" in instruction for instruction in corrections)
+    assert result.scenes[0].source == source
+    assert isinstance(result.scenes[0].panels[0], PaperFigure)
