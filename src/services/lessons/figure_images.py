@@ -34,19 +34,16 @@ def crop_image(image: Image.Image, box: Bounds) -> Image.Image:
     )
 
 
-def check_detail_size(data: str, panel: PaperFigure) -> None:
+def detail_enlarges(data: str, panel: PaperFigure) -> bool:
     if not panel.detail:
-        return
+        return True
     with read_page(data) as page:
         overview = crop_image(page, panel.crop)
     detail = crop_image(overview, panel.detail)
     # Compare the fitted image scales on the 12.6 by 5.65 scene canvas.
     overview_scale = min(12.6 / overview.width, 5.65 / overview.height)
     detail_scale = min(12.6 / detail.width, 5.65 / detail.height)
-    if detail_scale < 1.18 * overview_scale:
-        raise ValueError(
-            "The detail would appear at the same size. Choose a tighter detail in both axes around the narrated feature, or omit detail."
-        )
+    return detail_scale >= 1.18 * overview_scale
 
 
 def review_crops(data: str, panel: PaperFigure) -> list[str]:

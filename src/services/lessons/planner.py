@@ -20,12 +20,31 @@ from config import config
 from services.core.model_prefs import current_openrouter_api_key, resolve_model_id
 from services.lessons.direction import FilmPlan, PaperFigure, SampledField
 from services.lessons.field_values import field_value
-from services.lessons.figure_images import check_detail_size, review_crops
+from services.lessons.figure_images import detail_enlarges, review_crops
 from services.lessons.page_selection import page_index
 from services.lessons.storyboard import Board
 from utils.safe_fetch import read_capped, safe_get, safe_session
 
 MAX_BYTES = 10 * 1024 * 1024
+
+
+def figure_landmarks(page: fitz.Page) -> str:
+    # Position information is preserved even when a PDF has outlined all diagram text.
+    rects = [fitz.Rect(image["bbox"]) for image in page.get_image_info()[:64]]
+    kind = "Embedded image"
+    if not rects:
+        paths = page.get_drawings()
+        if 0 < len(paths) <= 500:
+            rects = page.cluster_drawings(drawings=paths)[:64]
+            kind = "Vector artwork"
+    if not rects:
+        return ""
+    sizes = (page.rect.width, page.rect.height) * 2
+    boxes = [
+        [round(v / size, 3) for v, size in zip(rect * page.rotation_matrix, sizes, strict=True)]
+        for rect in rects
+    ]
+    return f"\n{kind} bounds [left,top,right,bottom]: " + json.dumps(boxes)
 
 
 def pages(data: bytes, selected: list[int]) -> tuple[list[dict[str, Any]], list[str]]:
@@ -43,23 +62,7 @@ def pages(data: bytes, selected: list[int]) -> tuple[list[dict[str, Any]], list[
             scale = min(3, 1800 / max(page.rect.width, page.rect.height, 1))
             pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB)
             encoded = base64.b64encode(pix.tobytes("jpeg")).decode()
-            # Normalized landmarks help the director locate small panels on a dense page.
-            boxes = []
-            for image in page.get_image_info()[:64]:
-                rect = fitz.Rect(image["bbox"]) * page.rotation_matrix
-                boxes.append(
-                    [
-                        round(v / size, 3)
-                        for v, size in zip(
-                            rect, (page.rect.width, page.rect.height) * 2, strict=True
-                        )
-                    ]
-                )
-            landmarks = (
-                "\nEmbedded image bounds [left,top,right,bottom]: " + json.dumps(boxes)
-                if boxes
-                else ""
-            )
+            landmarks = figure_landmarks(page)
             content.extend(
                 [
                     {"type": "text", "text": ref + "\n" + page.get_text()[:4500] + landmarks},
@@ -185,7 +188,7 @@ and its essential panel labels tightly. detail is optional, relative to that cro
 top-left origin. It enlarges the indicated region at the scene's literal spoken cue. Tell viewers
 where to look and what visible evidence matters. For a detail, crop tightly in BOTH dimensions
 around the specific feature so that it visibly grows. Include the actual figure number when available.
-Inspect the page image and embedded-image bounds; include adjacent panels when comparing them.
+Inspect the page image and supplied image or vector-artwork bounds; include adjacent panels when comparing them.
 Prefer this over drawing boxes to represent images. For a source without a corresponding page
 image or a relevant figure, use an original explanation from the other panel types.
 A scene may contain exactly one illustration panel of this form:
@@ -557,7 +560,13 @@ async def plan(
                                     "Use paper_figure only for a cited PDF page with a supplied image."
                                 )
                             figure_pages[scene.source] = source_pages[page_label]
-                            check_detail_size(figure_pages[scene.source], scene.panels[0])
+                            panel = scene.panels[0]
+                            if not detail_enlarges(figure_pages[scene.source], panel):
+                                if not corrections:
+                                    raise ValueError(
+                                        "The detail would appear at the same size. Choose a tighter detail in both axes around the narrated feature, or omit detail."
+                                    )
+                                panel.detail = None
                     if not reviewed:
                         payload["messages"].extend(
                             [
@@ -612,6 +621,7 @@ async def plan(
                                 },
                             ]
                         )
+                        corrections = 0
                         factual_revisions += 1
                         continue
                     for scene in board.scenes:

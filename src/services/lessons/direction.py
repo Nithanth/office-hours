@@ -202,6 +202,8 @@ class PaperFigure(Graphic):
         for box in (self.crop, self.detail):
             if box and (box[2] - box[0] < 0.025 or box[3] - box[1] < 0.025):
                 raise ValueError("Figure bounds need positive width and height of at least 0.025.")
+        if self.detail == (0, 0, 1, 1):
+            self.detail = None
         return self
 
 
