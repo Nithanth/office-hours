@@ -1,5 +1,6 @@
 import base64
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 import quickjs
@@ -9,6 +10,8 @@ from pydantic import ValidationError
 
 from services.lessons.canvas import CanvasProgram, source_layers
 from services.lessons.direction import CanvasScene, PlannedScene
+from services.lessons.illustration import cue_times
+from services.lessons.speech import Speech
 from services.lessons.storyboard import Board
 
 
@@ -58,3 +61,12 @@ def test_program_limits_frames_and_execution_time() -> None:
         CanvasProgram("dot(12,0);", []).frame([0, 0])
     with pytest.raises(quickjs.JSException):
         CanvasProgram("while(true){}", []).frame([0, 0])
+
+
+def test_repeat_cues_follow_the_recorded_occurrence() -> None:
+    narration = "Watch it fall. Watch it rise."
+    words = [(w, float(i), float(i + 1)) for i, w in enumerate(narration.split())]
+    assert cue_times(["Watch it", "Watch it"], Speech(Path("unused"), 6, words), narration, 6) == [
+        0,
+        3,
+    ]
