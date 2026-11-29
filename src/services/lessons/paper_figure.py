@@ -1,12 +1,13 @@
 """Present the actual cited artwork, then enlarge the narrated detail."""
 
 import numpy as np
-from manim import Camera, Create, Rectangle, Scene
+from manim import Camera, Create, Dot, MoveAlongPath, Rectangle, Scene, VMobject
 from PIL import Image
 
 from services.lessons.direction import PaperFigure
 from services.lessons.figure_images import crop_image, read_page
-from services.lessons.graphics import MINT, point
+from services.lessons.graphics import BACKGROUND, MINT, point
+from services.lessons.illustration import cue_times
 from services.lessons.speech import Speech
 
 
@@ -39,6 +40,28 @@ def present_figure(
         return area
 
     overview = display(crop)
+    if panel.traces:
+        times = cue_times([t.cue for t in panel.traces], speech, narration, seconds)
+        marker = Dot(
+            radius=0.10, color="#FFB84D", stroke_color=BACKGROUND, stroke_width=2
+        ).set_z_index(3)
+        for i, trace in enumerate(panel.traces):
+            points = [
+                center + point((x - 0.5) * overview.width, (0.5 - y) * overview.height)
+                for x, y in trace.points
+            ]
+            path = VMobject(stroke_color="#116DA0", stroke_width=6).set_points_as_corners(points)
+            if times[i] - scene.time >= 1 / camera.frame_rate:
+                scene.wait(times[i] - scene.time)
+            marker.move_to(points[0])
+            scene.add(marker)
+            until = times[i + 1] if i + 1 < len(times) else seconds
+            if until - scene.time >= 1 / camera.frame_rate:
+                scene.play(
+                    Create(path),
+                    MoveAlongPath(marker, path.copy()),
+                    run_time=min(3.0, until - scene.time),
+                )
     if panel.detail:
         left, top, right, bottom = panel.detail
         at = min(max(0.3, speech.cue_time(narration, cue)), seconds * 0.65)

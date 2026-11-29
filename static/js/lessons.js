@@ -11,10 +11,49 @@
   let lessonQuestion = "";
   let pageImages = {};
   const drawings = new WeakMap();
-  const example = [
-    {title:'What can one coordinate preserve?', kind:'prediction', labels:['Choose a direction','Maximize the spread'], values:[], source:'Illustrative PCA example', narration:'Imagine a ruler through a stretched cloud of points. Which direction would you choose to keep the projected points spread apart?'},
-    {title:'Follow the projections', kind:'sequence', labels:['Center the points','Rotate the ruler','Find maximum variance'], values:[], source:'Illustrative PCA example', narration:'Center the data and project each point onto a rotating ruler. The direction with the largest projected variance is the first principal component.'}
-  ];
+  function rollingWheel() {
+    const radius = 0.79, floor = 0.285, start = 0.083;
+    const rx = radius / 12.4, ry = radius / 5.05, cy = floor + ry;
+    const halfTurn = Math.PI * rx, top = start + halfTurn, contact = top + halfTurn;
+    function circle(x, y, r) {
+      return Array.from({length:32}, (_, i) => {
+        const angle = 2 * Math.PI * i / 32;
+        return [x + r * Math.cos(angle) / 12.4, y + r * Math.sin(angle) / 5.05];
+      });
+    }
+    function label(id, words, x, y) {
+      return {id, kind:'label', points:[[x,y]], label:words, color:'gold', visible:false};
+    }
+    const objects = [
+      {id:'ground', kind:'path', points:[[0.01,floor],[0.986,floor]], color:'muted'},
+      {id:'rim', kind:'region', points:circle(start,cy,radius), color:'blue', smooth:true},
+      {id:'spoke1', kind:'path', points:[[start-rx,cy],[start+rx,cy]]},
+      {id:'spoke2', kind:'path', points:[[start,floor],[start,cy+ry]]},
+      {id:'pin', kind:'region', points:circle(start,floor,0.095), color:'gold', smooth:true, visible:false},
+      label('topnote','Fastest here',top,cy+ry+0.13),
+      label('contact','Instantly at rest',contact,floor-0.13),
+      label('name','Cycloid',contact+0.05,0.90)
+    ];
+    function roll(x, turns, ink) {
+      return ['rim','spoke1','spoke2'].map(object => {
+        const move = {object, to:[x,cy], turns};
+        if (object === 'rim') move.ink = ink;
+        return move;
+      });
+    }
+    const beats = [
+      {cue:'Mark a point', show:['pin']},
+      {cue:'Watch it roll', hide:['pin'], move:roll(top,-0.5,[start,floor]), duration:4},
+      {cue:'At the top', show:['topnote'], equation:['top speed','=','v','+','v','=','2v']},
+      {cue:'Keep rolling', hide:['topnote'], move:roll(contact,-0.5,[top,cy+ry]), duration:3.7},
+      {cue:'At the floor', show:['contact'], equation:['contact speed','=','v','−','v','=','0']},
+      {cue:'One more turn', hide:['contact'], show:['name'], move:roll(contact+2*halfTurn,-1,[contact,floor]), duration:6,
+        equation:['distance per turn','=','2πr']}
+    ];
+    return {kind:'manim', title:'The point on the rim', source:'Geometric construction · wheel rolling without slipping',
+      narration:'Mark a point where a wheel touches the floor. Does it draw a circle? Watch it roll without slipping. The axle moves right while the wheel turns. At the top, the two velocities add: the point moves twice as fast as the axle. Keep rolling and follow the ink back down. At the floor, the two velocities cancel for an instant. That makes the sharp tip. One more turn draws the next arch. This curve has a name: the cycloid.',
+      cue:'Watch it roll', panels:[{type:'illustration', heading:'What curve does a rolling wheel draw?', objects, beats}]};
+  }
 
   function field(parent, name, title, value, type = 'input') {
     const label = document.createElement('label');
@@ -47,6 +86,16 @@
       canvas.height = Math.max(1, Math.round(height * scale));
       const ctx = canvas.getContext('2d');
       ctx.drawImage(image, image.width * left, image.height * top, width, height, 0, 0, canvas.width, canvas.height);
+      for (const trace of panel.traces || []) {
+        ctx.beginPath();
+        trace.points.forEach(([x, y], i) => {
+          if (i === 0) ctx.moveTo(x * canvas.width, y * canvas.height);
+          else ctx.lineTo(x * canvas.width, y * canvas.height);
+        });
+        ctx.strokeStyle = '#116da0';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
       if (panel.detail) {
         const [x, y, x2, y2] = panel.detail;
         ctx.strokeStyle = '#168b71';
@@ -91,6 +140,11 @@
         const heading = field(graphic, name+'heading', 'Graphic heading', panel.heading);
         heading.maxLength = panel.type === 'illustration' ? 80 : 42;
         heading.oninput = () => {title.textContent = heading.value || 'Graphic';};
+        if (panel.type === 'paper_figure') {
+          (panel.traces || []).forEach((trace, i) => {
+            field(graphic, name+'trace-'+i, 'Voice cue · trace '+(i+1), trace.cue).maxLength = 450;
+          });
+        }
         if (panel.type === 'sampled_field') {
           panel.sweeps.forEach((sweep, i) => {
             field(graphic, name+'sweep-'+i, 'Voice cue · '+sweep.mode+' to x = '+sweep.to_x, sweep.cue).maxLength = 450;
@@ -101,8 +155,9 @@
             const actions = ['show','hide','flow','highlight','morph']
               .filter(action => beat[action]?.length)
               .map(action => action + ' ' + beat[action].join(', ')).join(' · ');
+            const motion = (beat.move || []).map(m => 'move ' + m.object).join(', ');
             const formula = beat.equation?.map(term => typeof term === 'string' ? term : term.numerator+'/'+term.denominator).join(' ');
-            field(graphic, name+'beat-'+i, 'Voice cue · '+[actions, formula].filter(Boolean).join(' · '), beat.cue).maxLength = 450;
+            field(graphic, name+'beat-'+i, 'Voice cue · '+[actions, motion, formula].filter(Boolean).join(' · '), beat.cue).maxLength = 450;
           });
         }
         if (panel.type === 'bars') {
@@ -112,7 +167,7 @@
         }
         card.append(graphic);
       });
-      if (!['sampled_field','illustration'].includes(scene.panels[0].type)) {
+      if (!['sampled_field','illustration'].includes(scene.panels[0].type) && !scene.panels[0].traces?.length) {
         field(card, 'cue', 'Words that start the animation', scene.cue).required = false;
       }
     } else {
@@ -189,6 +244,9 @@
         const panels = directed.panels.map((panel, index) => {
           const name = 'panel-' + index + '-';
           const updated = {...panel, heading:get(name+'heading')};
+          if (panel.type === 'paper_figure' && panel.traces?.length) {
+            updated.traces = panel.traces.map((trace, i) => ({...trace, cue:get(name+'trace-'+i)}));
+          }
           if (panel.type === 'sampled_field') {
             updated.sweeps = panel.sweeps.map((sweep, i) => ({...sweep, cue:get(name+'sweep-'+i)}));
           }
@@ -206,7 +264,7 @@
           }
           return updated;
         });
-        return {...directed, panels, title:get('title'), cue:['illustration','sampled_field'].includes(panels[0].type) ? directed.cue : get('cue'), narration:get('narration'), source:get('source')};
+        return {...directed, panels, title:get('title'), cue:(['illustration','sampled_field'].includes(panels[0].type) || panels[0].traces?.length) ? directed.cue : get('cue'), narration:get('narration'), source:get('source')};
       }
       const labels = get('labels').split('\n').map(x => x.trim()).filter(Boolean);
       if (labels.length < 2 || labels.length > (get('kind') === 'network' ? 4 : 3) || labels.some(x => x.length > 32)) {
@@ -229,7 +287,7 @@
   function busy(value) {
     for (const button of document.querySelectorAll('.lesson-studio button')) button.disabled = value;
   }
-  document.querySelector('#lesson-example')?.addEventListener('click', () => edit({scenes:example}));
+  document.querySelector('#lesson-example')?.addEventListener('click', () => edit({scenes:[rollingWheel()]}));
   source.onsubmit = async event => {
     event.preventDefault();
     busy(true);

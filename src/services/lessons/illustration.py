@@ -1,13 +1,14 @@
 """Stage a director-authored illustration on a shared canvas, timed to spoken phrases."""
 
 import textwrap
+from collections.abc import Callable
+from functools import partial
 
 import numpy as np
 from manim import (
     DOWN,
     RIGHT,
     Animation,
-    AnimationGroup,
     Circle,
     Create,
     Dot,
@@ -16,14 +17,23 @@ from manim import (
     Indicate,
     LaggedStart,
     Line,
+    Mobject,
     ReplacementTransform,
     Scene,
     ShowPassingFlash,
+    UpdateFromAlphaFunc,
     VGroup,
     VMobject,
+    linear,
 )
 
-from services.lessons.direction import IllustratedObject, Illustration, Quotient
+from services.lessons.direction import (
+    IllustratedObject,
+    Illustration,
+    ObjectMove,
+    Position,
+    Quotient,
+)
 from services.lessons.graphics import BACKGROUND, BLUE, GOLD, MINT, MUTED, PAPER, text
 from services.lessons.speech import Speech
 
@@ -72,8 +82,14 @@ def glyph(obj: IllustratedObject, nodes: dict[str, np.ndarray]) -> VMobject:
         return group.set_z_index(6)
     path = VMobject(color=ink, stroke_width=4)
     if obj.kind == "region":
-        return path.set_points_as_corners([*pts, pts[0]]).set_fill(ink, opacity=0.22)
-    return path.set_points_as_corners(pts).set_z_index(2)
+        pts.append(pts[0])
+    if obj.smooth:
+        path.set_points_smoothly(pts)
+    else:
+        path.set_points_as_corners(pts)
+    if obj.kind == "region":
+        path.set_fill(ink, opacity=0.45 if obj.smooth else 0.22)
+    return path.set_z_index(2)
 
 
 def cue_times(cues: list[str], speech: Speech, narration: str, seconds: float) -> list[float]:
@@ -109,14 +125,80 @@ def equation_line(terms: list[str | Quotient]) -> VGroup:
     return glyphs.move_to((0, -2.6, 0))
 
 
+def travel(
+    item: VMobject, anchor: np.ndarray, move: ObjectMove, canvas: Callable[[Position], np.ndarray]
+) -> tuple[list[Animation], Dot | None]:
+    """Translate and rotate a rigid object. The pen samples the same pose as the artwork."""
+    original = item.copy()
+    destination = canvas(move.to)
+    controls = [canvas(xy) for xy in move.controls] if move.controls else []
+
+    def center(t: float) -> np.ndarray:
+        u = 1 - t
+        if controls:
+            return (
+                u**3 * anchor
+                + 3 * u * u * t * controls[0]
+                + 3 * u * t * t * controls[1]
+                + t**3 * destination
+            )
+        return u * anchor + t * destination
+
+    def pose(mob: Mobject, t: float = 0.0) -> None:
+        mob.become(original)
+        if move.turns:
+            mob.rotate(t * move.turns * 2 * np.pi, about_point=anchor)
+        mob.shift(center(t) - anchor)
+
+    motions: list[Animation] = [UpdateFromAlphaFunc(item, pose, rate_func=linear)]
+    if move.ink is None:
+        return motions, None
+    dx, dy, _ = canvas(move.ink) - anchor
+
+    def tip(t: float) -> np.ndarray:
+        angle = t * move.turns * 2 * np.pi
+        c, s = np.cos(angle), np.sin(angle)
+        return np.asarray(center(t) + np.array([dx * c - dy * s, dx * s + dy * c, 0]))
+
+    curve = VMobject(color=GOLD, stroke_width=4).set_z_index(4)
+    curve.set_points_as_corners([tip(t) for t in np.linspace(0, 1, 161)])
+    pen = Dot(tip(0), radius=0.077, color=GOLD).set_z_index(9)
+
+    def guide(dot: Mobject, t: float = 0.0) -> None:
+        dot.move_to(tip(t))
+
+    motions.extend(
+        [
+            Create(curve, rate_func=linear),
+            UpdateFromAlphaFunc(pen, guide, rate_func=linear),
+        ]
+    )
+    return motions, pen
+
+
 def stage(
     scene: Scene, plate: Illustration, speech: Speech, narration: str, seconds: float
 ) -> None:
     nodes = {o.id: position(o.points[0]) for o in plate.objects if o.kind == "node"}
     objects = {o.id: glyph(o, nodes) for o in plate.objects}
     equation: VGroup | None = None
-    if any(beat.equation for beat in plate.beats):
+    with_equations = any(beat.equation for beat in plate.beats)
+    if with_equations:
         VGroup(*objects.values()).scale(0.78, about_point=np.zeros(3)).shift((0, 0.55, 0))
+
+    def canvas(xy: tuple[float, float]) -> np.ndarray:
+        p = position(xy)
+        return p * 0.78 + np.array([0, 0.55, 0]) if with_equations else p
+
+    moving_ids = {m.object for beat in plate.beats for m in beat.move}
+
+    def attach(a: str, b: str, line: Mobject) -> None:
+        assert isinstance(line, VMobject)
+        line.set_points_as_corners([objects[a][0].get_center(), objects[b][0].get_center()])
+
+    for obj in plate.objects:
+        if obj.between and moving_ids.intersection(obj.between):
+            objects[obj.id].add_updater(partial(attach, *obj.between))
     # Highlight the node itself; tinting its caption backdrop obscures the lettering.
     highlights = {
         o.id: objects[o.id][:2] if o.kind == "node" else objects[o.id] for o in plate.objects
@@ -130,6 +212,7 @@ def stage(
             if o.id in active and (o.kind != "wire" or set(o.between or ()) <= active)
         }
 
+    pens: dict[str, Dot] = {}
     on_stage = visible()
     frame = 1 / float(scene.camera.frame_rate)
     # Unmatched or edited phrases keep their sequence using a proportional time slot.
@@ -146,6 +229,16 @@ def stage(
         following = visible()
         entered, exited = following - on_stage, on_stage - following
         motions: list[Animation] = []
+        for key in exited | {m.object for m in beat.move}:
+            if key in pens:
+                scene.remove(pens.pop(key))
+        for move in beat.move:
+            item = objects[move.object]
+            anchor = item[0].get_center() if move.object in nodes else item.get_center()
+            actions, pen = travel(item, anchor, move, canvas)
+            motions.extend(actions)
+            if pen is not None:
+                pens[move.object] = pen
         if beat.equation:
             next_equation = equation_line(beat.equation)
             motions.append(
@@ -174,7 +267,11 @@ def stage(
         )
         trails = [
             ShowPassingFlash(
-                objects[k].copy().set_stroke(color=GOLD, width=8, opacity=1).set_z_index(5),
+                objects[k]
+                .copy()
+                .clear_updaters()
+                .set_stroke(color=GOLD, width=8, opacity=1)
+                .set_z_index(5),
                 time_width=0.36,
             )
             for k in beat.flow
@@ -184,7 +281,14 @@ def stage(
             motions.append(LaggedStart(*trails, lag_ratio=0.36))
         available = (times[i + 1] if i + 1 < len(times) else seconds) - scene.time
         if motions and available >= frame:
-            scene.play(AnimationGroup(*motions), run_time=min(available, 3.2 if trails else 1.65))
+            duration = min(available, beat.duration or (3.2 if trails or beat.move else 1.65))
+            for motion in motions:
+                # Keep labels readable while the physical demonstration continues to move.
+                quick = bool(beat.move) and isinstance(
+                    motion, (FadeIn, FadeOut, ReplacementTransform)
+                )
+                motion.set_run_time(min(0.55, duration) if quick else duration)
+            scene.play(*motions)
         on_stage = following
     if seconds - scene.time >= frame:
         scene.wait(seconds - scene.time)
