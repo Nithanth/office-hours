@@ -18,17 +18,14 @@ from pydantic import BaseModel, Field, ValidationError
 
 from config import config
 from services.core.model_prefs import current_openrouter_api_key, resolve_model_id
-from services.lessons.direction import FilmPlan, SampledField
+from services.lessons.direction import FilmPlan, PaperFigure, SampledField
 from services.lessons.field_values import field_value
+from services.lessons.figure_images import check_detail_size, review_crops
 from services.lessons.page_selection import page_index
 from services.lessons.storyboard import Board
 from utils.safe_fetch import read_capped, safe_get, safe_session
 
 MAX_BYTES = 10 * 1024 * 1024
-
-
-class PlanResult(Board):
-    source_pages: dict[str, str]
 
 
 def pages(data: bytes, selected: list[int]) -> tuple[list[dict[str, Any]], list[str]]:
@@ -43,12 +40,29 @@ def pages(data: bytes, selected: list[int]) -> tuple[list[dict[str, Any]], list[
             page = doc[number - 1]
             ref = f"PDF page {number}"
             refs.append(ref)
-            scale = min(2, 1100 / max(page.rect.width, page.rect.height, 1))
+            scale = min(3, 1800 / max(page.rect.width, page.rect.height, 1))
             pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB)
             encoded = base64.b64encode(pix.tobytes("jpeg")).decode()
+            # Normalized landmarks help the director locate small panels on a dense page.
+            boxes = []
+            for image in page.get_image_info()[:64]:
+                rect = fitz.Rect(image["bbox"]) * page.rotation_matrix
+                boxes.append(
+                    [
+                        round(v / size, 3)
+                        for v, size in zip(
+                            rect, (page.rect.width, page.rect.height) * 2, strict=True
+                        )
+                    ]
+                )
+            landmarks = (
+                "\nEmbedded image bounds [left,top,right,bottom]: " + json.dumps(boxes)
+                if boxes
+                else ""
+            )
             content.extend(
                 [
-                    {"type": "text", "text": ref + "\n" + page.get_text()[:4500]},
+                    {"type": "text", "text": ref + "\n" + page.get_text()[:4500] + landmarks},
                     {
                         "type": "image_url",
                         "image_url": {"url": "data:image/jpeg;base64," + encoded},
@@ -163,7 +177,18 @@ passages, or a figure reconstructed from sourced observations may teach better t
 For a qualitative argument use the author's evidence and acknowledge uncertainty; a quantitative
 experiment is optional. Keep a stable layout across related scenes, and use motion to direct the eye.
 Keep diagram labels to one to four words; speak explanations in the narration. Use generous spacing, a focal object and purposeful motion throughout the narration.
-A scene may contain exactly one panel of this form:
+When the cited PDF page contains a photograph, reconstruction, scientific plot or architecture
+diagram that directly answers the question, show the original artwork using a full-canvas paper_figure:
+{"type":"paper_figure","heading":"Figure 1 · Image reconstruction","crop":[0.12,0.15,0.84,0.42],"detail":[0.50,0.05,0.98,0.94]}
+crop is [left,top,right,bottom] in normalized PAGE coordinates, origin TOP LEFT. Fit the figure
+and its essential panel labels tightly. detail is optional, relative to that crop, with the same
+top-left origin. It enlarges the indicated region at the scene's literal spoken cue. Tell viewers
+where to look and what visible evidence matters. For a detail, crop tightly in BOTH dimensions
+around the specific feature so that it visibly grows. Include the actual figure number when available.
+Inspect the page image and embedded-image bounds; include adjacent panels when comparing them.
+Prefer this over drawing boxes to represent images. For a source without a corresponding page
+image or a relevant figure, use an original explanation from the other panel types.
+A scene may contain exactly one illustration panel of this form:
 {"type":"illustration","heading":"A short visual question","objects":[
 {"id":"a","kind":"node","points":[[0.15,0.6]],"label":"input","color":"mint"},
 {"id":"b","kind":"node","points":[[0.8,0.6]],"label":"output","color":"blue"},
@@ -227,11 +252,12 @@ Source index: """
 _draft_slots = asyncio.Semaphore(2)
 
 
-async def draft_review(board: FilmPlan) -> list[dict[str, Any]]:
+async def draft_review(board: FilmPlan, figure_pages: dict[str, str]) -> list[dict[str, Any]]:
     async with _draft_slots:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / "plan.json").write_text(board.model_dump_json())
+            (directory / "pages.json").write_text(json.dumps(figure_pages))
             proc = await asyncio.create_subprocess_exec(
                 sys.executable,
                 "-m",
@@ -443,7 +469,7 @@ async def plan(
     *,
     question: str = "",
     library_material: tuple[list[dict[str, Any]], list[str], dict[str, str]] | None = None,
-) -> PlanResult:
+) -> Board:
     key = current_openrouter_api_key() or config.OPENROUTER_API_KEY
     local_url = config.LESSON_PLANNER_URL
     if not key and not local_url:
@@ -522,6 +548,16 @@ async def plan(
                         raise ValueError(
                             f"Show the teaching brief's distinguishing detail in a scene citing {brief.source}."
                         )
+                    figure_pages = {}
+                    for scene in board.scenes:
+                        if isinstance(scene.panels[0], PaperFigure):
+                            page_label = citation_keys.get(scene.source, scene.source)
+                            if page_label not in source_pages:
+                                raise ValueError(
+                                    "Use paper_figure only for a cited PDF page with a supplied image."
+                                )
+                            figure_pages[scene.source] = source_pages[page_label]
+                            check_detail_size(figure_pages[scene.source], scene.panels[0])
                     if not reviewed:
                         payload["messages"].extend(
                             [
@@ -529,7 +565,7 @@ async def plan(
                                 {
                                     "role": "user",
                                     "content": [
-                                        *await draft_review(board),
+                                        *await draft_review(board, figure_pages),
                                         {
                                             "type": "text",
                                             "text": "Reconcile every scene with the answer key, "
@@ -543,8 +579,22 @@ async def plan(
                         reviewed = True
                         corrections = 0
                         continue
+                    final_evidence = list(content)
+                    for scene in board.scenes:
+                        panel = scene.panels[0]
+                        if isinstance(panel, PaperFigure):
+                            final_evidence.append(
+                                {
+                                    "type": "text",
+                                    "text": f"Actual crop for {scene.title} ({scene.source}), followed by its enlarged detail if present. Verify the visible panels, labels, comparison and crop against the narration.",
+                                }
+                            )
+                            for url in review_crops(figure_pages[scene.source], panel):
+                                final_evidence.append(
+                                    {"type": "image_url", "image_url": {"url": url}}
+                                )
                     issue_to_fix = await factual_issue(
-                        session, endpoint, provider_key, model, content, citation_keys, board
+                        session, endpoint, provider_key, model, final_evidence, citation_keys, board
                     )
                     if issue_to_fix:
                         if factual_revisions >= 2:
@@ -566,7 +616,7 @@ async def plan(
                         continue
                     for scene in board.scenes:
                         scene.source = citation_keys.get(scene.source, scene.source)
-                    return PlanResult(
+                    return Board(
                         scenes=list(board.scenes), question=question, source_pages=source_pages
                     )
                 except (ValidationError, ValueError) as exc:

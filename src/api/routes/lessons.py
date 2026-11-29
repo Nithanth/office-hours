@@ -20,7 +20,7 @@ from pages.shell import page_shell
 from services.core.model_prefs import prefs_owner_id
 from services.lessons.direction import ManimScene
 from services.lessons.library_context import library_evidence, resolve_context
-from services.lessons.planner import MAX_BYTES, PlanResult, plan
+from services.lessons.planner import MAX_BYTES, plan
 from services.lessons.storyboard import Board
 from services.limits import reserve_daily_quota
 from utils.static_assets import static_url
@@ -148,7 +148,7 @@ async def generate(
     revision: str = Form("", max_length=64),
     page: int | None = Form(None, ge=1, le=5000),
     pdf: Annotated[UploadFile | None, File()] = None,
-) -> PlanResult:
+) -> Board:
     data = await pdf.read(MAX_BYTES + 1) if pdf else b""
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Choose a PDF under 10 MiB.")

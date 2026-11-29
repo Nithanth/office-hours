@@ -1,5 +1,6 @@
 """Render a validated paper film with Manim's Cairo renderer and word-aligned audio."""
 
+import json
 import math
 import subprocess
 import sys
@@ -9,31 +10,45 @@ from pathlib import Path
 from manim import AnimationGroup, FadeIn, Line, Scene, VGroup, tempconfig
 from PIL import Image
 
-from services.lessons.direction import FilmPlan, Illustration, ManimScene, SampledField
+from services.lessons.direction import FilmPlan, Illustration, ManimScene, PaperFigure, SampledField
 from services.lessons.duration import check_duration, publish_movie
 from services.lessons.field import animate_field
 from services.lessons.graphics import BACKGROUND, GRID, MINT, MUTED, compose, point, text
 from services.lessons.illustration import stage
+from services.lessons.paper_figure import present_figure
 from services.lessons.speech import Speech, record
 
 FPS = 24
 
 
 class PaperScene(Scene):
-    def __init__(self, section: ManimScene, speech: Speech, seconds: float) -> None:
+    def __init__(
+        self, section: ManimScene, speech: Speech, seconds: float, pages: dict[str, str]
+    ) -> None:
         super().__init__()
         self.section = section
         self.speech = speech
         self.seconds = seconds
+        self.pages = pages
 
     def construct(self) -> None:
         scene = self.section
-        if isinstance(scene.panels[0], (Illustration, SampledField)):
+        if isinstance(scene.panels[0], (Illustration, SampledField, PaperFigure)):
             panel = scene.panels[0]
             heading = text(panel.heading, 0, 3.24, 34, 12.5, serif=True)
             heading.shift(point(-6.25 - heading.get_left()[0], 0))
             self.add(heading, text(scene.source, 0, -3.58, 16, 12.5, MUTED))
-            if isinstance(panel, SampledField):
+            if isinstance(panel, PaperFigure):
+                present_figure(
+                    self,
+                    panel,
+                    self.pages[scene.source],
+                    self.speech,
+                    scene.narration,
+                    scene.cue,
+                    self.seconds,
+                )
+            elif isinstance(panel, SampledField):
                 animate_field(self, panel, self.speech, scene.narration, self.seconds)
             else:
                 stage(self, panel, self.speech, scene.narration, self.seconds)
@@ -75,7 +90,7 @@ def stamp(t: float) -> str:
     return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
 
 
-def encode_film(sections: list[ManimScene], dest: Path) -> None:
+def encode_film(sections: list[ManimScene], dest: Path, pages: dict[str, str]) -> None:
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         work = Path(tmp)
         clips = []
@@ -103,7 +118,7 @@ def encode_film(sections: list[ManimScene], dest: Path) -> None:
                     "background_color": BACKGROUND,
                 }
             ):
-                scene = PaperScene(section, speech, seconds)
+                scene = PaperScene(section, speech, seconds, pages)
                 scene.render()
                 movie = scene.renderer.file_writer.movie_file_path
             clip = f"scene-{i}.mp4"
@@ -181,6 +196,7 @@ def encode_film(sections: list[ManimScene], dest: Path) -> None:
 def draw_review_frames(directory: Path) -> None:
     """Draw both states with the same scene and geometry code as the final film."""
     board = FilmPlan.model_validate_json((directory / "plan.json").read_bytes())
+    pages = json.loads((directory / "pages.json").read_text())
     sheet = Image.new("RGB", (1440, 270 * len(board.scenes)))
     for i, section in enumerate(board.scenes):
         with tempconfig(
@@ -198,7 +214,7 @@ def draw_review_frames(directory: Path) -> None:
                 "background_color": BACKGROUND,
             }
         ):
-            draft = PaperScene(section, Speech(directory / "unused.wav", 2.5, []), 3.0)
+            draft = PaperScene(section, Speech(directory / "unused.wav", 2.5, []), 3.0, pages)
             draft.render()
             movie = draft.renderer.file_writer.movie_file_path
         for j, when in enumerate(("0.5", "1.5", "2.75")):
