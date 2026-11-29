@@ -181,6 +181,33 @@ def test_equation_only_beat_and_fraction_survive_editor_round_trip() -> None:
     assert Illustration.model_validate_json(plate.model_dump_json()) == plate
 
 
+def test_generated_equations_reject_literal_latex() -> None:
+    from services.lessons.direction import PlannedScene
+
+    panel = {
+        "type": "illustration",
+        "heading": "Rise over run",
+        "objects": [
+            {"id": "a", "kind": "node", "points": [[0.2, 0.3]]},
+            {"id": "b", "kind": "node", "points": [[0.7, 0.9]]},
+        ],
+        "beats": [
+            {"cue": "Now", "highlight": ["a"]},
+            {"cue": "take the ratio", "equation": [{"numerator": r"\Delta y", "denominator": "Δx"}]}
+        ],
+    }
+    with pytest.raises(ValidationError, match="Use Unicode"):
+        PlannedScene.model_validate(
+            {
+                "title": "Slope",
+                "narration": "Now take the ratio.",
+                "source": "S1",
+                "cue": "take the ratio",
+                "panels": [panel],
+            }
+        )
+
+
 def test_finished_lesson_duration_boundary() -> None:
     from services.lessons.duration import LessonTooLong, check_duration
 
