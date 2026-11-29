@@ -253,8 +253,38 @@ class PaperFigure(Graphic):
         return self
 
 
+class CanvasImage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop: Bounds
+    place: Bounds
+
+    @model_validator(mode="after")
+    def ordered_boxes(self) -> Self:
+        for left, top, right, bottom in (self.crop, self.place):
+            if right - left < 0.01 or bottom - top < 0.01:
+                raise ValueError(
+                    "Use a positive source crop and destination box at least 0.01 wide and tall."
+                )
+        return self
+
+
+class CanvasScene(Graphic):
+    type: Literal["canvas"]
+    images: list[CanvasImage] = Field(default_factory=list, max_length=4)
+    cues: list[Short] = Field(min_length=2, max_length=6)
+    draw: str = Field(min_length=1, max_length=12000)
+
+
 Panel = Annotated[
-    Bars | Network | Lines | Diagram | Drawing | Illustration | SampledField | PaperFigure,
+    Bars
+    | Network
+    | Lines
+    | Diagram
+    | Drawing
+    | Illustration
+    | SampledField
+    | PaperFigure
+    | CanvasScene,
     Field(discriminator="type"),
 ]
 
@@ -270,10 +300,18 @@ class ManimScene(BaseModel):
     @model_validator(mode="after")
     def full_canvas(self) -> Self:
         if len(self.panels) > 1 and any(
-            isinstance(p, (Illustration, SampledField, PaperFigure)) for p in self.panels
+            isinstance(p, (Illustration, SampledField, PaperFigure, CanvasScene))
+            for p in self.panels
         ):
             raise ValueError("An illustration occupies the full scene. Use one panel.")
         return self
+
+    @property
+    def uses_page(self) -> bool:
+        panel = self.panels[0]
+        return isinstance(panel, PaperFigure) or (
+            isinstance(panel, CanvasScene) and bool(panel.images)
+        )
 
     def remove_appended_cue(self) -> None:
         """A director may accidentally copy its cue into a trailing production note."""
@@ -291,6 +329,15 @@ class PlannedScene(ManimScene):
     def spoken_narration(self) -> Self:
         self.remove_appended_cue()
         for panel in self.panels:
+            if isinstance(panel, CanvasScene):
+                end = 0
+                for cue in panel.cues:
+                    offset = self.narration.casefold().find(cue.casefold(), end)
+                    if offset < 0:
+                        raise ValueError(
+                            "Canvas cues must be distinct spoken phrases in narration order."
+                        )
+                    end = offset + len(cue)
             if isinstance(panel, Illustration):
                 for beat in panel.beats:
                     for term in beat.equation or ():

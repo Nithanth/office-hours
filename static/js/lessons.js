@@ -117,6 +117,10 @@
     board.scenes.forEach((scene, i) => appendScene(scene, board.source_pages, i === 0));
   }
 
+  function usesSourcePage(panel) {
+    return panel.type === 'paper_figure' || (panel.type === 'canvas' && panel.images.length > 0);
+  }
+
   function appendScene(scene, sourcePages, open) {
     const i = scenes.children.length;
     const card = document.createElement('details');
@@ -145,6 +149,12 @@
             field(graphic, name+'trace-'+i, 'Voice cue · trace '+(i+1), trace.cue).maxLength = 450;
           });
         }
+        if (panel.type === 'canvas') {
+          panel.images.forEach(image => previewFigure(graphic, {...image, heading:panel.heading}, sourcePages?.[scene.source], scene.source));
+          panel.cues.forEach((cue, i) => {
+            field(graphic, name+'canvas-'+i, 'Animation cue '+(i+1), cue).maxLength = 42;
+          });
+        }
         if (panel.type === 'sampled_field') {
           panel.sweeps.forEach((sweep, i) => {
             field(graphic, name+'sweep-'+i, 'Voice cue · '+sweep.mode+' to x = '+sweep.to_x, sweep.cue).maxLength = 450;
@@ -167,7 +177,7 @@
         }
         card.append(graphic);
       });
-      if (!['sampled_field','illustration'].includes(scene.panels[0].type) && !scene.panels[0].traces?.length) {
+      if (!['sampled_field','illustration','canvas'].includes(scene.panels[0].type) && !scene.panels[0].traces?.length) {
         field(card, 'cue', 'Words that start the animation', scene.cue).required = false;
       }
     } else {
@@ -189,7 +199,7 @@
     field(card,'narration','Narration',scene.narration,'textarea').maxLength = 450;
     const reference = field(card,'source','Source reference',scene.source);
     reference.maxLength = 90;
-    reference.readOnly = Boolean(scene.panels?.some(panel => panel.type === 'paper_figure'));
+    reference.readOnly = Boolean(scene.panels?.some(usesSourcePage));
     const figure = document.createElement('details');
     const toggleFigure = document.createElement('summary');
     toggleFigure.textContent = 'Check source page';
@@ -238,7 +248,7 @@
       const get = name => card.querySelector('[name="'+name+'"]').value.trim();
       const directed = drawings.get(card);
       if (directed) {
-        if (directed.panels.some(panel => panel.type === 'paper_figure')) {
+        if (directed.panels.some(usesSourcePage)) {
           figurePages[directed.source] = pageImages[directed.source];
         }
         const panels = directed.panels.map((panel, index) => {
@@ -249,6 +259,9 @@
           }
           if (panel.type === 'sampled_field') {
             updated.sweeps = panel.sweeps.map((sweep, i) => ({...sweep, cue:get(name+'sweep-'+i)}));
+          }
+          if (panel.type === 'canvas') {
+            updated.cues = panel.cues.map((_, i) => get(name+'canvas-'+i));
           }
           if (panel.type === 'illustration') {
             updated.beats = panel.beats.map((beat, i) => ({...beat, cue:get(name+'beat-'+i)}));
@@ -264,7 +277,7 @@
           }
           return updated;
         });
-        return {...directed, panels, title:get('title'), cue:(['illustration','sampled_field'].includes(panels[0].type) || panels[0].traces?.length) ? directed.cue : get('cue'), narration:get('narration'), source:get('source')};
+        return {...directed, panels, title:get('title'), cue:(['illustration','sampled_field','canvas'].includes(panels[0].type) || panels[0].traces?.length) ? directed.cue : get('cue'), narration:get('narration'), source:get('source')};
       }
       const labels = get('labels').split('\n').map(x => x.trim()).filter(Boolean);
       if (labels.length < 2 || labels.length > (get('kind') === 'network' ? 4 : 3) || labels.some(x => x.length > 32)) {

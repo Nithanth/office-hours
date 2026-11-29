@@ -4,7 +4,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from services.lessons.direction import ManimScene, PaperFigure
+from services.lessons.direction import ManimScene
 from services.lessons.figure_images import read_page
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
@@ -56,7 +56,7 @@ class Board(BaseModel):
         for scene in self.scenes:
             if (
                 isinstance(scene, ManimScene)
-                and isinstance(scene.panels[0], PaperFigure)
+                and scene.uses_page
                 and scene.source not in self.source_pages
             ):
                 raise ValueError("A paper figure needs its cited page image.")
