@@ -60,3 +60,13 @@ def test_render_requires_a_readable_inline_image_for_the_cited_page(pages):
 def test_inverted_figure_bounds_are_rejected():
     with pytest.raises(ValidationError):
         PaperFigure(type="paper_figure", heading="Two bands", crop=(0.8, 0, 0.2, 1))
+
+
+def test_full_page_detail_keeps_the_overview():
+    panel = PaperFigure(
+        type="paper_figure",
+        heading="Complete diagram",
+        crop=(0.2, 0.1, 0.8, 0.4),
+        detail=(0, 0, 1, 1),
+    )
+    assert panel.detail is None

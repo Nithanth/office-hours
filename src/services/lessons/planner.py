@@ -28,6 +28,10 @@ from utils.safe_fetch import read_capped, safe_get, safe_session
 MAX_BYTES = 10 * 1024 * 1024
 
 
+class PlanResult(Board):
+    source_pages: dict[str, str] = Field(max_length=9)
+
+
 def figure_landmarks(page: fitz.Page) -> str:
     # Position information is preserved even when a PDF has outlined all diagram text.
     rects = [fitz.Rect(image["bbox"]) for image in page.get_image_info()[:64]]
@@ -472,7 +476,7 @@ async def plan(
     *,
     question: str = "",
     library_material: tuple[list[dict[str, Any]], list[str], dict[str, str]] | None = None,
-) -> Board:
+) -> PlanResult:
     key = current_openrouter_api_key() or config.OPENROUTER_API_KEY
     local_url = config.LESSON_PLANNER_URL
     if not key and not local_url:
@@ -626,7 +630,7 @@ async def plan(
                         continue
                     for scene in board.scenes:
                         scene.source = citation_keys.get(scene.source, scene.source)
-                    return Board(
+                    return PlanResult(
                         scenes=list(board.scenes), question=question, source_pages=source_pages
                     )
                 except (ValidationError, ValueError) as exc:

@@ -196,7 +196,8 @@ def encode_film(sections: list[ManimScene], dest: Path, pages: dict[str, str]) -
 def draw_review_frames(directory: Path) -> None:
     """Draw both states with the same scene and geometry code as the final film."""
     board = FilmPlan.model_validate_json((directory / "plan.json").read_bytes())
-    pages = json.loads((directory / "pages.json").read_text())
+    page_file = directory / "pages.json"
+    pages = json.loads(page_file.read_text()) if page_file.exists() else {}
     sheet = Image.new("RGB", (1440, 270 * len(board.scenes)))
     for i, section in enumerate(board.scenes):
         with tempconfig(
