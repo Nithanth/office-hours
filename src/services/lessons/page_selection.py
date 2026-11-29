@@ -59,7 +59,10 @@ def page_index(data: bytes, question: str) -> tuple[list[int], dict[int, str]]:
 
             best = max(chunks, key=matches)
             score = matches(best)
-            snippet = flat[:160] + " " + " ".join(landmarks)[:220] + " " + best
+            opening = flat[:850]
+            snippet = opening + "\n" + " ".join(landmarks)[:220]
+            if best not in opening:
+                snippet += "\n" + best
             scored.append((score, i + 1, snippet))
         if not scored:
             return first, {}

@@ -1,6 +1,5 @@
 """Resolve the current owner's saved source again at each lesson entry point."""
 
-import contextlib
 import hashlib
 import json
 from dataclasses import dataclass
@@ -124,8 +123,11 @@ async def library_evidence(
         parts: list[dict[str, Any]] = []
         labels: list[str] = []
         if paper.url:
-            with contextlib.suppress(HTTPException):
+            try:
                 parts, labels = await evidence(paper.url, b"", first, question or paper.title)
+            except HTTPException as exc:
+                if exc.status_code != 422:
+                    raise
         if not parts:
             continue
         prefix = f"{i}. {paper.title[:48]} · "
