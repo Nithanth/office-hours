@@ -112,7 +112,12 @@ async def test_malformed_review_is_retried_without_changing_the_film(
             ]
         }
     )
-    results = iter(["", '{"issue":"The motion reverses the load direction."}'])
+    results = iter(
+        [
+            "",
+            '{"checks":["The source arrow points into the joint."],"issue":"The motion reverses the load direction."}',
+        ]
+    )
 
     async def review(*args):
         return next(results)
