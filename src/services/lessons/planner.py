@@ -502,9 +502,9 @@ async def plan(
             )
             reviewed = False
             corrections = 0
-            factual_revision = False
+            factual_revisions = 0
             # Allow one extra correction when a repair introduces a new validation error.
-            for _ in range(6):
+            for _ in range(8):
                 raw = await completion(session, endpoint, provider_key, payload)
                 try:
                     board = FilmPlan.model_validate_json(raw)
@@ -547,7 +547,7 @@ async def plan(
                         session, endpoint, provider_key, model, content, citation_keys, board
                     )
                     if issue_to_fix:
-                        if factual_revision:
+                        if factual_revisions >= 2:
                             raise HTTPException(
                                 422,
                                 "The source review found an unresolved error in this explanation. Try a narrower question or choose the relevant PDF page.",
@@ -557,12 +557,12 @@ async def plan(
                                 {"role": "assistant", "content": raw},
                                 {
                                     "role": "user",
-                                    "content": "Correct this factual issue in the narration and graphics. Preserve the other scenes and source keys. Return the full corrected film JSON.\n"
+                                    "content": "Fix the cited error in the narration and graphics. If a chart lacks comparable measurements, remove it and teach the supported mechanism instead. Keep a reported bound as a bound and preserve the statistic and units. Recheck the entire corrected scene. Preserve the other scenes and source keys. Return the full corrected film JSON.\n"
                                     + issue_to_fix,
                                 },
                             ]
                         )
-                        factual_revision = True
+                        factual_revisions += 1
                         continue
                     for scene in board.scenes:
                         scene.source = citation_keys.get(scene.source, scene.source)
