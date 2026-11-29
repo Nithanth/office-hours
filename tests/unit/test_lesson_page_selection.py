@@ -81,3 +81,45 @@ async def test_teaching_brief_retries_an_unsupported_source(
     async with aiohttp.ClientSession() as session:
         result = await planner.teaching_brief(session, "", None, "model", [], {"S2": "PDF page 5"})
     assert result.source == "S2"
+
+
+@pytest.mark.asyncio
+async def test_malformed_review_is_retried_without_changing_the_film(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    board = planner.FilmPlan.model_validate(
+        {
+            "scenes": [
+                {
+                    "title": "The hinge",
+                    "source": "S1",
+                    "cue": "load",
+                    "narration": "The load locks the hinge.",
+                    "panels": [
+                        {
+                            "type": "diagram",
+                            "heading": "The hinge",
+                            "nodes": [
+                                {"label": "Hinge", "position": [0.3, 0.5]},
+                                {"label": "Load", "position": [0.7, 0.5]},
+                            ],
+                            "arrows": [[2, 1]],
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+    results = iter(["", '{"issue":"The motion reverses the load direction."}'])
+
+    async def review(*args):
+        return next(results)
+
+    monkeypatch.setattr(planner, "completion", review)
+    async with aiohttp.ClientSession() as session:
+        issue = await planner.factual_issue(
+            session, "", None, "model", [], {"S1": "PDF page 5"}, board
+        )
+    assert issue == "The motion reverses the load direction."
