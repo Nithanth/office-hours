@@ -100,10 +100,6 @@ html.oh-dark .top-bar-link.active {
   appearance: auto;
 }
 
-.top-bar select.placeholder {
-  color: #888 !important;
-}
-
 /* Theme toggle + global assistant — icon-only, accent-coloured.
    Must come AFTER the generic .top-bar button rule: that rule would
    otherwise paint them as white Win95 buttons with black text. */
@@ -137,10 +133,6 @@ html.oh-dark .top-auth-status a {
 html.oh-dark .top-auth-status a:hover {
   border-color: var(--accent, #60a5fa);
   color: var(--accent, #60a5fa);
-}
-
-html.oh-dark .top-bar select.placeholder {
-  color: #666 !important;
 }
 
 /* Responsive top bar */
