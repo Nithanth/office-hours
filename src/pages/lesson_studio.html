@@ -1,0 +1,21 @@
+<section class="lesson-studio">
+  <header>$back<h1>Visual lesson</h1><p>$subject</p></header>
+  <div class="lesson-layout">
+    <section class="lesson-panel"><h2>$source_heading</h2>
+      <form id="lesson-source">
+        $source_fields
+        <p class="lesson-help">One concept per video. Usually about 90 seconds, up to four minutes.</p>
+        $plan_buttons
+      </form>
+      <p role="status" id="lesson-plan-status"></p>
+      $previous
+    </section>
+    <section class="lesson-panel">
+      <div id="lesson-output" hidden><h2 tabindex="-1">Playback</h2><video controls playsinline></video><a download="visual-lesson.mp4">Download MP4</a><details><summary>Transcript and sources</summary><div id="lesson-transcript"></div></details></div>
+      <h2 id="lesson-board-title" tabindex="-1">Storyboard</h2>
+      <div id="lesson-empty"><p>Review the narration, visuals, and source for each scene before rendering.</p><button type="button" id="lesson-manual">Write a storyboard</button> $example</div>
+      <form id="lesson-editor" hidden><div id="lesson-scenes"></div><button type="button" id="lesson-add">Add scene</button> <button type="button" id="lesson-remove" hidden>Remove last scene</button> <button class="lesson-primary">Render video</button></form>
+      <p role="status" id="lesson-status"></p>
+    </section>
+  </div>
+</section>

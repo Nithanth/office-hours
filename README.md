@@ -32,6 +32,8 @@ The app is on http://localhost:8000.
 
 ### Local dev
 
+Manim needs Cairo, Pango and pkg-config at build time. On Ubuntu or Debian, install them with `sudo apt-get install libcairo2-dev libpango1.0-dev pkg-config ffmpeg fonts-dejavu-core` before syncing Python dependencies.
+
 ```bash
 uv sync --extra dev    # or: python -m venv .venv && .venv/bin/pip install .
 cp .env.example .env
@@ -39,6 +41,14 @@ cp .env.example .env
 ```
 
 Run `uv tool install pre-commit && pre-commit install` after cloning to get the ruff/black/mypy hooks (`pip install pre-commit` works too).
+
+### Visual explainers
+
+Choose **Visual lesson** on a saved paper or topic, or **Make explainer** on a saved report. Select **Make video**, or enter a question to guide the explanation. **Plan scenes** opens the editable storyboard before rendering. For PDFs, the planner searches an index of the first 96 pages and reads up to three relevant pages with their figures. Enter a starting page to select a consecutive window instead. It checks the draft against the cited detail that distinguishes the explanation. A saved report supplies its text excerpt and up to three linked papers. A topic supplies its latest report excerpt and up to three recently added papers. For a saved paper, recent questions can guide the lesson when the focus is blank.
+
+The director starts with a concrete example, builds a visual explanation, and aims for about 90 seconds. It can introduce a spoken equation over the illustration, then replace its terms as the example changes. It can show a cropped figure from a cited PDF page and enlarge a detail on a spoken cue. It can also trace a route on the figure, move or rotate objects, and draw the trajectory of a marked point as the object moves. Select **Try the rolling wheel** in the standalone studio for a ready-to-render example. It reviews draft frames before recording. The MP4 includes English captions and has a four-minute limit. If the recorded narration is too long, shorten the storyboard and render it again.
+
+The default director uses the Standard model on OpenRouter. For an operator-hosted vision model, set `LESSON_PLANNER_URL` to its OpenAI-compatible chat completions endpoint and `LESSON_PLANNER_MODEL` to its model ID. The endpoint must support image inputs and JSON schema responses. For ElevenLabs Brian narration, configure `ELEVENLABS_API_KEY` or point `ELEVENLABS_API_KEY_FILE` at a mounted secret. Without either setting the renderer uses the system voice.
 
 ### Persistence and multi-user mode
 

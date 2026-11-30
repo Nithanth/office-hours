@@ -84,6 +84,10 @@ def test_home_initial_search_distinguishes_empty_and_failure(
 
 def test_provider_zero_results_is_empty_not_an_error(monkeypatch):
     monkeypatch.setattr(
+        "services.paper.metadata.semantic_scholar.fetch_top_cited_papers",
+        Mock(return_value=[]),
+    )
+    monkeypatch.setattr(
         "services.core.exa_client.ExaAdapter",
         lambda api_key: SimpleNamespace(
             sync_client=None, search=Mock(return_value=SimpleNamespace(results=[]))
