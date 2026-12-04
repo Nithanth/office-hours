@@ -1,20 +1,28 @@
-<section class="lesson-studio">
-  <header>$back<h1>Visual lesson</h1><p>$subject</p></header>
+<section class="lesson-studio" data-source-pdf="$pdf_url">
+  <header>
+    $back
+    <h1>$heading</h1>
+    <div class="lesson-subject"><p>$subject</p>$source_link</div>
+  </header>
   <div class="lesson-layout">
-    <section class="lesson-panel"><h2>$source_heading</h2>
+    <section class="lesson-panel">
+      $previous
+      <h2>Plan your video</h2>
       <form id="lesson-source">
         $source_fields
-        <p class="lesson-help">One concept per video. Usually about 90 seconds, up to four minutes.</p>
-        $plan_buttons
+        <p class="lesson-help">One concept per video, usually about 90 seconds.</p>
+        <div class="lesson-actions">
+          <button class="lesson-primary" value="film">$action</button>
+          <button value="review">Preview storyboard</button>
+        </div>
       </form>
       <p role="status" id="lesson-plan-status"></p>
-      $previous
     </section>
-    <section class="lesson-panel">
-      <div id="lesson-output" hidden><h2 tabindex="-1">Playback</h2><video controls playsinline></video><a download="visual-lesson.mp4">Download MP4</a><details><summary>Transcript and sources</summary><div id="lesson-transcript"></div></details></div>
+    <section class="lesson-panel lesson-workbench">
+      <div id="lesson-output" hidden><h2 tabindex="-1">Your video</h2><video controls playsinline></video><a download="visual-lesson.mp4">Download MP4</a><details><summary>Transcript and sources</summary><div id="lesson-transcript"></div></details></div>
       <h2 id="lesson-board-title" tabindex="-1">Storyboard</h2>
-      <div id="lesson-empty"><p>Review the narration, visuals, and source for each scene before rendering.</p><button type="button" id="lesson-manual">Write a storyboard</button> $example</div>
-      <form id="lesson-editor" hidden><div id="lesson-scenes"></div><button type="button" id="lesson-add">Add scene</button> <button type="button" id="lesson-remove" hidden>Remove last scene</button> <button class="lesson-primary">Render video</button></form>
+      <div id="lesson-empty"><p>Preview your storyboard here before making the video.</p><details><summary>Build your own storyboard</summary><div class="lesson-actions"><button type="button" id="lesson-manual">Add a scene</button> $example</div></details></div>
+      <form id="lesson-editor" hidden><div id="lesson-scenes"></div><div class="lesson-actions"><button type="button" id="lesson-add">Add scene</button> <button type="button" id="lesson-remove" hidden>Remove last scene</button> <button class="lesson-primary">Render video</button></div></form>
       <p role="status" id="lesson-status"></p>
     </section>
   </div>

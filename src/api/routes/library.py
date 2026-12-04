@@ -1066,7 +1066,7 @@ def _paper_item(paper: SavedPaper) -> str:
   <div class="lib-meta">{authors_str}</div>
   <div class="lib-actions">
     <button {button_attrs('btn-secondary', size='sm')}  hx-get="{viewer_url}" hx-target="#modal-container" hx-swap="innerHTML">Read &amp; chat</button>
-    <a href="/lessons?paper_id={pid_q}">Visual lesson</a>
+    <a href="/lessons?paper_id={pid_q}">Explain visually</a>
     {open_link}{report_link}
     {_status_options(paper.status, paper.paper_id)}
     <button {button_attrs('lib-remove-btn', variant='danger', size='sm')}  data-paper-id="{pid_attr}">Remove</button>

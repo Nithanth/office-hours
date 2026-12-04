@@ -25,6 +25,7 @@ from services.persistence.repositories import (
 class Paper:
     title: str
     url: str
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -34,9 +35,14 @@ class LibraryContext:
     report: str = ""
     questions: tuple[str, ...] = ()
     report_label: str = "Topic report"
+    topic_id: str = ""
+    topic_papers: tuple[Paper, ...] = ()
 
     def revision(self) -> str:
-        sources = [(paper.title, paper.url) for paper in self.papers]
+        sources = [
+            (paper.title, paper.url, paper.id)
+            for paper in (self.topic_papers or self.papers)
+        ]
         snapshot = json.dumps([self.title, sources, self.report]).encode()
         return hashlib.sha256(snapshot).hexdigest()
 
@@ -75,6 +81,7 @@ async def resolve_context(
                 papers,
                 body[:14000],
                 report_label="Saved report",
+                topic_id=report_row.topic_id or "",
             )
         if paper_id:
             saved = await get_saved_paper(db, owner_id=owner, paper_id=paper_id)
@@ -102,10 +109,15 @@ async def resolve_context(
                 or BeautifulSoup(latest.report_html or "", "html.parser").get_text(" ", strip=True)
             )[:10000]
         rows = await list_topic_papers(db, topic_id=topic_id)
+        papers = tuple(
+            Paper(r.title, r.url or r.paper_id, str(r.id)) for r in reversed(rows)
+        )
         return LibraryContext(
             topic.title,
-            [Paper(r.title, r.url or r.paper_id) for r in reversed(rows[-3:])],
+            list(papers[:3]),
             report,
+            topic_id=topic_id,
+            topic_papers=papers,
         )
     raise HTTPException(503, "The library is unavailable.")
 

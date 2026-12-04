@@ -209,7 +209,7 @@ async def report_detail(request: Request, report_id: str) -> HTMLResponse:
       <button {button_attrs(variant='tab', size='sm')} type="button" data-view="blog"><i class="fa-solid fa-pen-nib"></i> Blog</button>
     </div>
     <div class="report-actions">
-      <a {button_attrs(variant='secondary', size='sm')} href="/lessons?report_id={escaped_id}">Make explainer</a>
+      <a {button_attrs(variant='secondary', size='sm')} href="/lessons?report_id={escaped_id}">Make visual briefing</a>
       <select {field_attrs(size='sm')} id="notes-fmt-select" aria-label="Notes format">
         <option value="md">Markdown</option>
         <option value="txt">Plain Text</option>

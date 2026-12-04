@@ -839,7 +839,12 @@ async def viewer_modal(
         {"paper_id": paper_id} if request.query_params.get("saved") == "1"
         else {"url": url, "topic": title or ""}
     )
-    tabs.append(f'<a class="viewer-tab" href="/lessons?{html.escape(lesson_query)}">Visual lesson</a>')
+    lesson_href = f"/lessons?{html.escape(lesson_query)}"
+    tabs.append(f'<a class="viewer-tab" data-reader-lesson href="{lesson_href}">Explain visually</a>')
+    if is_pdf:
+        tabs.append(
+            f'<a class="viewer-tab" data-lesson-page href="{lesson_href}" hidden>Explain this page</a>'
+        )
     tabs_html = '<div class="viewer-tabs">' + "".join(tabs) + "</div>"
 
     # Determine display title – fall back to generic label when no explicit title given.
