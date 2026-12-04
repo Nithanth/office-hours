@@ -412,13 +412,22 @@ def _render_paper_item(
         cls="paper-actions",
     )
 
+    paper_title = paper.title or "Untitled paper"
+    reader_params = urllib.parse.urlencode({"url": str(paper.url), "title": paper_title})
+    reader_path = f"/viewer/{urllib.parse.quote(paper.id, safe='')}?{reader_params}"
+
     return LI(
         Div(
             *selection_inputs,
-            A(
-                paper.title if paper.title else "No Title Provided",
-                href=paper.url if paper.url else "#",
-                target="_blank",
+            BUTTON(
+                paper_title,
+                type="button",
+                variant="ghost",
+                cls="paper-reader-title",
+                hx_get=reader_path,
+                hx_target="#modal-container",
+                hx_swap="innerHTML",
+                hx_disabled_elt="this",
             ),
             signal_span,
             enrich_span,
@@ -432,6 +441,12 @@ def _render_paper_item(
                 citation_span,
                 oa_span,
                 selection_label,
+                A(
+                    "Original source ↗",
+                    href=str(paper.url),
+                    target="_blank",
+                    rel="noopener noreferrer",
+                ),
                 cls="paper-meta",
             ),
         ),
@@ -1036,11 +1051,11 @@ def home_page(page_data: SharedPageData) -> Html:
                         Div(id="report-display-area"),
                         id="results-and-report-form",
                     ),
-                    Div(id="modal-container"),
                     cls="workspace-home-sheet",
                 ),
                 cls="search-card",
             ),
+            Div(id="modal-container"),
             Footer(
                 P(
                     f"  {config.config.YEAR} {config.config.APP_TITLE}. v{config.config.VERSION}."

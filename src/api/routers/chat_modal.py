@@ -860,7 +860,7 @@ async def viewer_modal(
     reader_key = _reader_storage_key(request, url)
 
     modal_html = f"""
-<div class=\"modal\" id=\"viewer-{paper_id}\">
+<div class=\"modal\" id=\"viewer-{html.escape(paper_id)}\" role=\"dialog\" aria-label=\"{display_title}\">
   <div class=\"modal-content pdf-viewer\" data-viewer=\"{"pdf" if is_pdf else "html"}\" data-src-url=\"{safe_url}\" data-reader-key=\"{reader_key}\">
     <div class=\"modal-header\">
       <h2><a href=\"{safe_url}\" target=\"_blank\" rel=\"noopener noreferrer\">{display_title}</a></h2>

@@ -22,6 +22,20 @@ import "./chat/ui.js?v=2";
 import "./chat/events.js?v=2";
 import "./chat/snippet.js?v=1";
 
+// Move keyboard focus into the reader, then return to the same search result.
+document.addEventListener("htmx:afterSettle", (event) => {
+  const { target, requestConfig } = event.detail;
+  const trigger = requestConfig?.elt;
+  if (target?.id !== "modal-container" || !trigger?.matches(".paper-reader-title")) return;
+
+  const close = target.querySelector(".modal-close-btn");
+  if (!close) return;
+  close.focus({ preventScroll: true });
+  close.addEventListener("click", () => {
+    queueMicrotask(() => trigger.focus({ preventScroll: true }));
+  }, { once: true });
+});
+
 // Markdown helpers – only pull the symbol we need (module still executes once)
 import { ensureMarkdownLibs } from "./chat/markdown.js?v=2";
 // Kick off background load early; no await needed.
