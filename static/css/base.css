@@ -62,17 +62,6 @@ footer {
   flex-shrink: 0;
 }
 
-.pinned-label{
-  position:absolute;
-  top:6px;   /* tweak to taste */
-  right:6px;
-  color:var(--oh-accent);
-}
-
-html.oh-dark .pinned-label{
-  color:var(--oh-accent);
-}
-
 /* ------------------------------------------------------------------
    Motion — one easing/speed across the app. A mount fade for cards and
    rows (also fires on htmx swaps, which is the desired effect), plus a
