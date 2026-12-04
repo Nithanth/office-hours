@@ -701,6 +701,7 @@ html.oh-dark .topic-map-key .done {
 }
 .pdf-viewer > .modal-header {
   padding: 15px 22px !important;
+  gap: 8px;
   border-bottom: 1px solid var(--container-border);
   background: var(--container-bg);
 }
@@ -709,9 +710,15 @@ html.oh-dark .topic-map-key .done {
   line-height: 1.6;
   font-weight: 500;
   min-width: 0;
+  margin-inline-end: auto;
 }
 .pdf-viewer .modal-header h2 a {
   color: var(--fg);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.pdf-viewer .modal-header h2 a:hover {
+  text-decoration: underline;
 }
 .pdf-viewer .viewer-grid {
   grid-template-columns: minmax(0, 1fr) 350px !important;

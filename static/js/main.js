@@ -287,9 +287,7 @@ console.debug("[oh] main.js loaded (ESM)");
     const abstract = btn.dataset.abstract;
     if (!abstract) return;
     const dlg = ensureDialog();
-    // Get paper title from sibling <a> tag
-    const li = btn.closest("li");
-    const titleEl = li ? li.querySelector("a") : null;
+    const titleEl = btn.closest(".search-paper")?.querySelector(".paper-reader-title");
     const title = titleEl ? titleEl.textContent.trim() : "Abstract";
     dlg.querySelector("#abstract-popover-body").innerHTML =
       `<strong>${title.replace(/</g, "&lt;")}</strong><hr style="margin:8px 0;">` +

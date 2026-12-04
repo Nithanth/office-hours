@@ -130,24 +130,10 @@ html.oh-dark .search-card {
   margin-top: 0.75rem;
 }
 
-/* Paper result items – keep readable margins & wrap long text */
-.search-card li[data-paper-id] {
-  margin: 0 0.75rem 1rem; /* side gap so borders don't hug card edge */
-  overflow-wrap: anywhere; /* long titles/urls wrap instead of overflowing */
-  border: 1px solid var(--container-border);
-  border-radius: 4px;
-}
-
-/* Results list spacing */
-.search-card ul {
-  margin: 0;              /* reset default top margin */
-  padding: 0 0.25rem;     /* small side padding inside card */
-  list-style: none;       /* remove bullets */
-}
-
-/* Paper list dark-mode border override */
-html.oh-dark .search-card li[data-paper-id] {
-  border-color: var(--container-border);
+#papers-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* Dark-mode border fix for domain filter box */
@@ -484,11 +470,6 @@ html.oh-dark .search-card textarea:focus {
     font-size: 1.4rem;
   }
 
-  .search-card li[data-paper-id] {
-    margin: 0 0.25rem 0.75rem;
-    font-size: 0.9rem;
-  }
-
   .search-form-filters {
     flex-direction: column;
     gap: 8px;
@@ -533,29 +514,76 @@ html.oh-dark .search-card textarea:focus {
 .facet-remove{border:none;background:none;color:inherit;opacity:0.5;cursor:pointer;font-size:0.9rem;padding:0 0 0 4px;}
 .facet-remove:hover{opacity:1;}
 
-/* Decluttered paper-card footer: actions on hover, meta on one line */
-.paper-actions{display:inline-flex;gap:2px;margin-left:8px;opacity:.45;transition:opacity .12s;vertical-align:middle;}
-li:hover .paper-actions,.paper-actions:focus-within{opacity:1;}
-.paper-authors{margin-top:2px;font-size:0.85rem;}
-.paper-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:3px;font-size:0.8rem;color:var(--fg-muted,#888);}
-.paper-meta .citation-badge{margin-left:0 !important;}
+.search-paper {
+  margin-block: 0 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--container-border);
+  border-radius: 8px;
+  background: var(--container-bg);
+  overflow-wrap: anywhere;
+}
+.search-paper--pinned {
+  background: color-mix(in srgb, var(--oh-accent-soft) 45%, var(--container-bg));
+  border-inline-start: 3px solid var(--oh-accent);
+}
+.search-paper-layout {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+}
+.search-paper-select { padding-top: 5px; }
+.search-paper--pinned .search-paper-select { padding-top: 28px; }
+.search-paper-label {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--oh-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.paper-authors {
+  margin-top: 4px;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+}
+.search-paper-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-top: 7px;
+}
+.paper-actions, .paper-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.paper-meta {
+  gap: 4px 12px;
+  color: var(--fg-muted);
+  font-size: 0.8rem;
+}
+.paper-meta a { text-underline-offset: 0.17em; }
 
 :root button.paper-reader-title {
   display: inline;
-  padding: 0.15em 0;
+  padding: 0;
   min-height: 0;
   border: 0;
   background: transparent;
   text-align: left;
-  color: var(--oh-accent);
-  font-size: 1rem;
+  color: var(--fg);
+  font-size: 1.0625rem;
   font-weight: 650;
+  line-height: 1.45;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
+:root .search-paper--pinned button.paper-reader-title { font-size: 1.25rem; }
 :root button.paper-reader-title:hover:not(:disabled) {
   background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--oh-accent);
 }
 button.paper-reader-title.htmx-request {
   cursor: progress;

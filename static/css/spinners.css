@@ -12,8 +12,13 @@
   opacity: 1;
 }
 
-#loading-indicator {
+#loading-indicator.htmx-request {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin-top: 2px;
+  padding: 1rem 0;
 }
 
 @keyframes oh-spin {

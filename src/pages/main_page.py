@@ -8,7 +8,6 @@ from typing import Any, Optional
 
 # FastHTML components used by this page
 from fasthtml.components import (
-    EM,
     FORM,
     H2,
     LI,
@@ -174,23 +173,14 @@ def _render_paper_item(
     # name tokens for display.
     clean_authors = _clean_author_list(paper.authors or [])
 
-    authors_display = "Author(s): N/A"
-    if clean_authors:
-        if (
-            len(clean_authors) > config.config.MAX_AUTHORS_DISPLAY
-        ):  # Using config.config
-            authors_display = f"Author(s): {', '.join(clean_authors[: config.config.MAX_AUTHORS_DISPLAY])}, et al."
-        else:
-            authors_display = f"Author(s): {', '.join(clean_authors)}"
-
-    # Basic styling for the paper item
-    item_style = "margin-bottom: 1em; padding: 0.5em; border: 1px solid var(--container-border); position: relative;"
-    if is_main_paper:  # Minimal distinction for main paper
-        item_style = "margin-bottom: 1em; padding: 0.5em; border: 2px solid var(--main-paper-border); position: relative;"
+    max_authors = config.config.MAX_AUTHORS_DISPLAY
+    authors_display = ", ".join(clean_authors[:max_authors])
+    if len(clean_authors) > max_authors:
+        authors_display += ", et al."
+    paper_title = paper.title or "Untitled paper"
 
     # Decide checkbox / hidden input behaviour
     if is_main_paper:
-        # Visual checkbox identical to others but user cannot toggle (pointer-events:none)
         selection_inputs = [
             INPUT(
                 type="checkbox",
@@ -198,7 +188,6 @@ def _render_paper_item(
                 checked=True,
                 disabled=True,
                 aria_label="Pinned paper, always included",
-                style="margin-right:5px; pointer-events:none;",
                 size="sm",
             ),
             INPUT(
@@ -207,11 +196,6 @@ def _render_paper_item(
                 value=paper_json_str,
             ),
         ]
-        selection_label = Span(
-            "⭐",
-            cls="pinned-label",
-            style="font-size:0.85em;",
-        )
     else:
         selection_inputs = [
             INPUT(
@@ -219,11 +203,10 @@ def _render_paper_item(
                 name="selected_papers_json",
                 value=paper_json_str,
                 cls="paper-select-checkbox",
-                style="margin-right: 5px;",
+                aria_label=f"Select {paper_title} for report",
                 size="sm",
             )
         ]
-        selection_label = Span()
 
     # --------------------------------------------------
     # UX: show ✨ indicator if metadata still incomplete
@@ -247,7 +230,6 @@ def _render_paper_item(
             "Highly cited",
             cls="signal-badge",
             title=f"{paper.citation_count:,} citations (Semantic Scholar)",
-            style="margin-left:6px;",
         )
 
     # ISO date for client-side sorting; lowercase authors for filtering
@@ -265,7 +247,7 @@ def _render_paper_item(
     authors_lower = ",".join(a.lower() for a in clean_authors)
 
     li_attrs: dict[str, Any] = {
-        "style": item_style,
+        "cls": "search-paper search-paper--pinned" if is_main_paper else "search-paper",
         "id": f"paper-{paper.id}",
         "data-paper-id": paper.id,
         "data-date": date_sort_key,
@@ -274,7 +256,7 @@ def _render_paper_item(
     }
     if wildcard:
         li_attrs["id"] = "wild-card-item"
-        li_attrs["class"] = "wildcard-paper"
+        li_attrs["cls"] += " wildcard-paper"
 
     # Extract a clean abstract from text_content (skip arXiv metadata boilerplate)
     abstract_text = ""
@@ -382,7 +364,6 @@ def _render_paper_item(
             "publisher page only",
             cls="citation-badge oa-closed-badge",
             title="No open copy found — link goes to the publisher page and full text may not be readable",
-            style="font-size:0.75em; color:var(--fg-muted, #888); margin-left:8px; vertical-align:middle; font-style:italic;",
         )
 
     # Citation count badge (from Semantic Scholar)
@@ -393,7 +374,6 @@ def _render_paper_item(
             f"{paper.citation_count:,}",
             cls="citation-badge",
             title=f"{paper.citation_count:,} citations (Semantic Scholar)",
-            style="font-size:0.75em; color:var(--fg-muted, #888); margin-left:8px; vertical-align:middle;",
         )
 
     # Container for inline similar-paper recommendations (populated by JS)
@@ -403,8 +383,7 @@ def _render_paper_item(
         style="display:none;",
     )
 
-    # Action buttons grouped into a hover row so the card stays readable
-    actions_row = Span(
+    actions_row = Div(
         toggle_btn,
         bibtex_btn,
         save_btn,
@@ -412,43 +391,47 @@ def _render_paper_item(
         cls="paper-actions",
     )
 
-    paper_title = paper.title or "Untitled paper"
     reader_params = urllib.parse.urlencode({"url": str(paper.url), "title": paper_title})
     reader_path = f"/viewer/{urllib.parse.quote(paper.id, safe='')}?{reader_params}"
 
     return LI(
         Div(
-            *selection_inputs,
-            BUTTON(
-                paper_title,
-                type="button",
-                variant="ghost",
-                cls="paper-reader-title",
-                hx_get=reader_path,
-                hx_target="#modal-container",
-                hx_swap="innerHTML",
-                hx_disabled_elt="this",
-            ),
-            signal_span,
-            enrich_span,
-            actions_row,
+            Div(*selection_inputs, cls="search-paper-select"),
             Div(
-                EM(authors_display),
-                cls="paper-authors",
-            ),
-            Div(
-                Span(f"Published: {formatted_date}"),
-                citation_span,
-                oa_span,
-                selection_label,
-                A(
-                    "Original source ↗",
-                    href=str(paper.url),
-                    target="_blank",
-                    rel="noopener noreferrer",
+                Span("Paper from your link", cls="search-paper-label")
+                if is_main_paper
+                else None,
+                BUTTON(
+                    paper_title,
+                    type="button",
+                    variant="ghost",
+                    cls="paper-reader-title",
+                    hx_get=reader_path,
+                    hx_target="#modal-container",
+                    hx_swap="innerHTML",
+                    hx_disabled_elt="this",
                 ),
-                cls="paper-meta",
+                Div(authors_display, cls="paper-authors") if authors_display else None,
+                Div(
+                    Div(
+                        Span(formatted_date),
+                        citation_span,
+                        signal_span,
+                        oa_span,
+                        enrich_span,
+                        A(
+                            "Original source ↗",
+                            href=str(paper.url),
+                            target="_blank",
+                            rel="noopener noreferrer",
+                        ),
+                        cls="paper-meta",
+                    ),
+                    actions_row,
+                    cls="search-paper-footer",
+                ),
             ),
+            cls="search-paper-layout",
         ),
         similar_container,
         **li_attrs,
@@ -580,7 +563,6 @@ def render_search_results(
             UL(
                 *list_items,
                 id="papers-list",
-                style="list-style-type: none; padding-left: 0;",
             )
         )
         results_content.append(
@@ -679,7 +661,6 @@ def loading_indicator_component() -> Div:
         ),
         id="loading-indicator",
         cls="htmx-indicator",
-        style="display:flex; align-items:center; justify-content:center; gap:8px; padding:1rem 0; width:100%;",
     )
 
 
