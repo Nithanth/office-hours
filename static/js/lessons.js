@@ -8,6 +8,25 @@
   const remove = document.querySelector('#lesson-remove');
   const output = document.querySelector('#lesson-output');
   const empty = document.querySelector('#lesson-empty');
+  const sourcePdf = document.querySelector('.lesson-studio').dataset.sourcePdf;
+  const paperChoices = document.querySelector('#lesson-source-papers');
+  if (paperChoices) {
+    const syncSource = () => {
+      const selected = source.elements.source_mode.value === 'papers';
+      paperChoices.hidden = !selected;
+      paperChoices.disabled = !selected;
+    };
+    source.elements.source_mode.addEventListener('change', syncSource);
+    syncSource();
+  }
+  if (source.elements.focus) {
+    try {
+      const key = 'oh-lesson-draft:' + location.pathname + location.search;
+      const draft = sessionStorage.getItem(key);
+      if (draft) source.elements.focus.value = draft;
+      sessionStorage.removeItem(key);
+    } catch (_) { /* The default focus is already in the form. */ }
+  }
   let lessonQuestion = "";
   let pageImages = {};
   const drawings = new WeakMap();
@@ -303,6 +322,14 @@
   document.querySelector('#lesson-example')?.addEventListener('click', () => edit({scenes:[rollingWheel()]}));
   source.onsubmit = async event => {
     event.preventDefault();
+    if (paperChoices && !paperChoices.disabled) {
+      const count = paperChoices.querySelectorAll('input:checked').length;
+      if (count < 1 || count > 3) {
+        planStatus.textContent = 'Choose one to three papers.';
+        paperChoices.querySelector('input').focus();
+        return;
+      }
+    }
     busy(true);
     planStatus.textContent = 'Reading the source and planning scenes…';
     try {
@@ -342,8 +369,14 @@
           title.textContent = scene.title;
           const text = document.createElement('p');
           text.textContent = scene.narration;
-          const reference = document.createElement('small');
+          const page = sourcePdf && scene.source.match(/\bPDF page (\d+)\b/);
+          const reference = document.createElement(page ? 'a' : 'small');
           reference.textContent = scene.source;
+          if (page) {
+            reference.href = sourcePdf + '#page=' + page[1];
+            reference.target = '_blank';
+            reference.rel = 'noopener noreferrer';
+          }
           transcript.append(title, text, reference);
         }
         break;
@@ -360,7 +393,7 @@
   async function renderBoard() {
     const board = read();
     const scope = new URLSearchParams();
-    for (const key of ['paper_id','topic_id','report_id']) {
+    for (const key of ['paper_id','topic_id','report_id','url']) {
       if (source.elements[key]) scope.set(key, source.elements[key].value);
     }
     const job = await api('/api/lessons/render?' + scope,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(board)});

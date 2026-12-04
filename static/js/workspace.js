@@ -227,6 +227,39 @@
     renderMarks();
     let selection = "",
       selectionPage = 1;
+    const lessonPage = root.querySelector("[data-lesson-page]");
+    const lessonUrl = lessonPage && new URL(lessonPage.href);
+    let lessonSelection = "";
+    function syncLessonPage(text = "", page = pdf?.viewer.currentPageNumber) {
+      if (!lessonPage) return;
+      lessonPage.hidden = !pdf?.viewer.container.isConnected || !page || page > 5000;
+      if (lessonPage.hidden) return;
+      const figure = text.match(/\b(?:figure|fig\.)\s+([a-z]{0,2}\d{1,3}[a-z]?)\b/i)?.[1];
+      lessonUrl.searchParams.set("page", page);
+      if (figure) lessonUrl.searchParams.set("figure", figure);
+      else lessonUrl.searchParams.delete("figure");
+      lessonSelection = figure ? "" : text;
+      lessonPage.href = lessonUrl;
+      lessonPage.textContent = figure ? `Explain Figure ${figure}` : text ? "Explain selection" : "Explain this page";
+    }
+    lessonPage?.addEventListener("click", () => {
+      if (!lessonSelection) return;
+      try {
+        sessionStorage.setItem("oh-lesson-draft:" + lessonUrl.pathname + lessonUrl.search,
+          ("Explain this passage: " + lessonSelection).slice(0, 300));
+      } catch (_) { /* The studio can still open the source page. */ }
+    });
+    root.addEventListener("click", event => {
+      const caption = event.target.closest(".textLayer span");
+      if (caption && /^\s*(?:figure|fig\.)\s+[a-z]{0,2}\d/i.test(caption.textContent)) {
+        syncLessonPage(caption.textContent, Number(caption.closest(".page")?.dataset.pageNumber));
+      } else if (event.target.closest("#doc-pane-slot") && !window.getSelection()?.toString().trim()) {
+        syncLessonPage();
+      }
+    });
+    root.addEventListener("htmx:afterSwap", event => {
+      if (event.target.id === "doc-pane-slot") syncLessonPage();
+    });
     root
       .querySelector(".topic-paper-select")
       ?.addEventListener("change", (event) => {
@@ -262,6 +295,7 @@
             selection =
               Number.isInteger(page) && page > 0 ? text.slice(0, 1200) : "";
             selectionPage = page;
+            if (selection) syncLessonPage(selection, page);
           }
         }
       },
@@ -295,6 +329,8 @@
     });
     root.addEventListener("oh:pdf-ready", async (event) => {
       pdf = event.detail;
+      syncLessonPage();
+      pdf.viewer.eventBus.on("pagechanging", ({ pageNumber }) => syncLessonPage("", pageNumber));
       appearance.disabled = false;
       const contents = dialog.querySelector("[data-reader-contents]");
       contents.replaceChildren();

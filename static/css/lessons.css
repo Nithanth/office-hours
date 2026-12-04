@@ -35,3 +35,17 @@
 }
 
 .lesson-figure-preview { display: block; max-width: 100%; height: auto; margin: 0.75rem auto; }
+
+.lesson-subject, .lesson-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}
+.lesson-subject {align-items:baseline;gap:.35rem 1rem}
+.lesson-subject a {font-size:.875rem}
+.lesson-panel {background:var(--container-bg);border-color:var(--container-border)}
+.lesson-workbench {min-height:14rem}
+.lesson-history {margin-bottom:1.75rem;padding-bottom:1rem;border-bottom:1px solid var(--container-border)}
+.lesson-history ul {padding-inline-start:1.2rem}
+.lesson-history li + li {margin-top:.4rem}
+.lesson-studio fieldset {border:1px solid var(--container-border);border-radius:8px;margin:1rem 0;padding:.45rem .8rem}
+.lesson-studio .lesson-choice {display:flex;align-items:baseline;gap:.6rem;margin:.45rem 0;font-weight:400}
+.lesson-studio .lesson-choice input {width:auto;flex-shrink:0}
+#lesson-empty details {margin-top:1rem}
+#lesson-empty .lesson-actions {margin-top:.75rem}

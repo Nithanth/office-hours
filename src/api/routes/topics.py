@@ -731,6 +731,7 @@ async def topic_page(topic_id: str, request: Request) -> HTMLResponse:
             "↗ Notion</a>"
         )
 
+    from api.routes.lessons import ready_lessons, scope_marker
     from pages.topic_workspace import topic_workspace
 
     body = (
@@ -748,6 +749,13 @@ async def topic_page(topic_id: str, request: Request) -> HTMLResponse:
             blog_html=blog_html,
             share_html=share_status_html,
             notion_badge=notion_badge,
+            lessons_html=ready_lessons(
+                request,
+                {scope_marker("", topic.id), *(
+                    scope_marker("", "", report.id) for report in reports
+                )},
+                "/lessons?topic_id=" + quote(topic.id, safe=""),
+            ),
         )
         + _status_script()
     )

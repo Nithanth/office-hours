@@ -23,6 +23,7 @@ def topic_workspace(
     share_html: str,
     notion_badge: str,
     report_count: int | None = None,
+    lessons_html: str = "",
 ) -> str:
     esc = html.escape
     tid = esc(topic.id, quote=True)
@@ -49,6 +50,7 @@ def topic_workspace(
         ("papers", f"Papers · {len(papers)}"),
         ("map", "Paper map"),
         ("notes", "Notes"),
+        ("lessons", "Lessons"),
         ("tracking", "Tracked searches"),
         ("blog", "Blog"),
     ]
@@ -68,7 +70,6 @@ def topic_workspace(
           hx-post="/topics/{tid}/report" hx-target="#topic-report-out" hx-swap="innerHTML" hx-disabled-elt="this">Update report</button>
           <button {button_attrs('btn-secondary', size='sm')} type="button"  hx-get="/chat-modal?paper_id=topic&amp;topic_id={tid}&amp;title=Chat%20about%20this%20topic"
             hx-target="#modal-container" hx-swap="innerHTML">Topic chat</button>
-          <a href="/lessons?topic_id={tid}">Visual lesson</a>
           <button {button_attrs('btn-secondary', size='sm')} type="button"  hx-post="/topics/{tid}/share" hx-target="#share-status" hx-swap="innerHTML">Share</button></div>
         <div id="share-status" class="topic-meta">{share_html}</div>
         <div id="topic-report-out" aria-live="polite"></div>
@@ -87,6 +88,13 @@ def topic_workspace(
         <section id="workspace-map" role="tabpanel" aria-labelledby="tab-map" class="workspace-panel" hidden>
           <div id="topic-paper-map" data-topic-id="{tid}"><p>Open Paper map to explore this topic.</p></div></section>
         <section id="workspace-notes" role="tabpanel" aria-labelledby="tab-notes" class="workspace-panel" hidden>{notes_html}</section>
+        <section id="workspace-lessons" role="tabpanel" aria-labelledby="tab-lessons" class="workspace-panel" hidden>
+          <div class="workspace-empty"><h2>Lessons</h2>
+            <p>Make a video from your latest report or selected papers.</p>
+            <a {button_attrs(variant="primary", size="sm")} href="/lessons?topic_id={tid}">Create a lesson</a>
+          </div>
+          {lessons_html}
+        </section>
         <section id="workspace-tracking" role="tabpanel" aria-labelledby="tab-tracking" class="workspace-panel" hidden>{facets_html}{related_html}</section>
         <section id="workspace-blog" role="tabpanel" aria-labelledby="tab-blog" class="workspace-panel" hidden>{blog_html}</section>
       </section></div>"""

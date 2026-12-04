@@ -746,6 +746,23 @@ html.oh-dark .topic-map-key .done {
 .pdf-viewer .viewer-tab {
   font-size: 11px;
 }
+.pdf-viewer [data-lesson-page][hidden] { display: none; }
+.pdf-viewer a[data-lesson-page] {
+  color: var(--oh-accent);
+  background: var(--oh-accent-soft);
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pdf-viewer a[data-lesson-page]:hover { text-decoration: underline; }
+#workspace-lessons .lesson-history {
+  padding-top: 1rem;
+  border-top: 1px solid var(--container-border);
+}
+#workspace-lessons .lesson-history h2 {
+  margin-top: 0;
+  font-size: 1.125rem;
+}
 .pdf-viewer .chat-panel {
   border: 0;
   background: var(--container-bg);
