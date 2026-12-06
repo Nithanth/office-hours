@@ -73,7 +73,9 @@ async def resolve_context(
             body = report_row.report_text or BeautifulSoup(
                 report_row.report_html or "", "html.parser"
             ).get_text(" ", strip=True)
-            papers = [Paper(r.title, r.url or r.paper_id) for r in report_row.papers[:3]]
+            papers = [
+                Paper(r.title, r.url or r.paper_id) for r in report_row.papers[:3]
+            ]
             if not body.strip() and not papers:
                 raise HTTPException(422, "This report has no readable sources.")
             return LibraryContext(
@@ -106,18 +108,20 @@ async def resolve_context(
             latest = reports[0]
             report = (
                 latest.report_text
-                or BeautifulSoup(latest.report_html or "", "html.parser").get_text(" ", strip=True)
+                or BeautifulSoup(latest.report_html or "", "html.parser").get_text(
+                    " ", strip=True
+                )
             )[:10000]
         rows = await list_topic_papers(db, topic_id=topic_id)
-        papers = tuple(
+        topic_papers = tuple(
             Paper(r.title, r.url or r.paper_id, str(r.id)) for r in reversed(rows)
         )
         return LibraryContext(
             topic.title,
-            list(papers[:3]),
+            list(topic_papers[:3]),
             report,
             topic_id=topic_id,
-            topic_papers=papers,
+            topic_papers=topic_papers,
         )
     raise HTTPException(503, "The library is unavailable.")
 
@@ -130,13 +134,17 @@ async def library_evidence(
     images: dict[str, str] = {}
     if context.report:
         refs.append(context.report_label)
-        content.append({"type": "text", "text": context.report_label + "\n" + context.report})
+        content.append(
+            {"type": "text", "text": context.report_label + "\n" + context.report}
+        )
     for i, paper in enumerate(context.papers, 1):
         parts: list[dict[str, Any]] = []
         labels: list[str] = []
         if paper.url:
             try:
-                parts, labels = await evidence(paper.url, b"", first, question or paper.title)
+                parts, labels = await evidence(
+                    paper.url, b"", first, question or paper.title
+                )
             except HTTPException as exc:
                 if exc.status_code != 422:
                     raise
